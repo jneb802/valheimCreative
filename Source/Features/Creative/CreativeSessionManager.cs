@@ -2459,8 +2459,7 @@ namespace ValheimCreative.Features.Creative
                 return;
             }
 
-            playerZdo.SetPosition(position);
-            playerZdo.SetRotation(rotation);
+            // Let the owning client finish the teleport before it moves the character to the new sector.
             ZRoutedRpc.instance.InvokeRoutedRPC(owner, playerZdo.m_uid, "RPC_TeleportTo", position, rotation, true);
         }
 
