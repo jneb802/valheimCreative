@@ -191,7 +191,7 @@ namespace ValheimCreative.Features.Creative
             int scannedSectors = 0;
             int processedSectors = 0;
             int spawnedObjects = 0;
-            foreach (Vector2i sector in GetCreativeSectors(zone))
+            foreach (Vector2s sector in GetCreativeSectors(zone))
             {
                 scannedSectors++;
                 GameObject? temporaryRoot = null;
@@ -387,7 +387,7 @@ namespace ValheimCreative.Features.Creative
             List<ZDO> objects = new();
             float radius = Mathf.Max(1f, searchRadius) + PlacementScanPadding;
             int sectorArea = GetZoneSearchSectorArea(searchRadius);
-            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(zone.Position), sectorArea, 0, objects);
+            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(zone.Position), new SimulationDistance(sectorArea, 0, classic: true), objects);
             foreach (ZDO zdo in objects.Distinct())
             {
                 if (zdo == null ||
@@ -422,15 +422,15 @@ namespace ValheimCreative.Features.Creative
             return Mathf.Max(1f, radius) + ModConfig.CreativeTerrainEdgeFalloffWidthValue;
         }
 
-        private static IEnumerable<Vector2i> GetCreativeSectors(CreativeZone zone)
+        private static IEnumerable<Vector2s> GetCreativeSectors(CreativeZone zone)
         {
-            Vector2i centerSector = ZoneSystem.GetZone(zone.Position);
+            Vector2s centerSector = ZoneSystem.GetZone(zone.Position);
             int sectorArea = GetZoneSearchSectorArea(zone);
             for (int y = centerSector.y - sectorArea; y <= centerSector.y + sectorArea; y++)
             {
                 for (int x = centerSector.x - sectorArea; x <= centerSector.x + sectorArea; x++)
                 {
-                    Vector2i sector = new(x, y);
+                    Vector2s sector = new(x, y);
                     Vector3 sectorPosition = ZoneSystem.GetZonePos(sector);
                     if (CreativeSessionManager.DoesSectorIntersectCreativeRadius(zone, sectorPosition))
                     {
@@ -440,7 +440,7 @@ namespace ValheimCreative.Features.Creative
             }
         }
 
-        private static List<ZoneSystem.ClearArea> BuildClearAreas(ZoneSystem zoneSystem, Vector2i sector)
+        private static List<ZoneSystem.ClearArea> BuildClearAreas(ZoneSystem zoneSystem, Vector2s sector)
         {
             zoneSystem.m_tempClearAreas.Clear();
             if (zoneSystem.m_locationInstances.TryGetValue(sector, out ZoneSystem.LocationInstance location) &&
@@ -452,7 +452,7 @@ namespace ValheimCreative.Features.Creative
             return zoneSystem.m_tempClearAreas;
         }
 
-        private static GameObject? GetLoadedZoneRoot(ZoneSystem zoneSystem, Vector2i sector)
+        private static GameObject? GetLoadedZoneRoot(ZoneSystem zoneSystem, Vector2s sector)
         {
             return zoneSystem.IsZoneLoaded(sector) &&
                    zoneSystem.m_zones.TryGetValue(sector, out ZoneSystem.ZoneData zoneData) &&
@@ -461,7 +461,7 @@ namespace ValheimCreative.Features.Creative
                 : null;
         }
 
-        private static bool TryCreateTemporaryZoneRoot(ZoneSystem zoneSystem, Vector2i sector, out GameObject? root)
+        private static bool TryCreateTemporaryZoneRoot(ZoneSystem zoneSystem, Vector2s sector, out GameObject? root)
         {
             root = null;
             if (zoneSystem.m_zonePrefab == null ||

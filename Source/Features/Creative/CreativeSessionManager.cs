@@ -325,7 +325,7 @@ namespace ValheimCreative.Features.Creative
             }
 
             PendingLocationObjectCleanups.RemoveAll(cleanup => cleanup.SlotId.Equals(session.SlotId, StringComparison.Ordinal));
-            Vector2i zone = ZoneSystem.GetZone(session.CreativePosition);
+            Vector2s zone = ZoneSystem.GetZone(session.CreativePosition);
             ZoneSystem.instance.m_locationInstances.Remove(zone);
             int removed = DestroyCreativeZoneZdos(session.CreativePosition, session.ZoneRadius);
 
@@ -731,17 +731,17 @@ namespace ValheimCreative.Features.Creative
         internal static bool DoesSectorIntersectCreativeRadius(CreativeZone zone, Vector3 sectorCenter)
         {
             float radius = Mathf.Max(1f, zone.Radius);
-            float dx = Mathf.Max(Mathf.Abs(sectorCenter.x - zone.Position.x) - ZoneSystem.c_ZoneHalfSize, 0f);
-            float dz = Mathf.Max(Mathf.Abs(sectorCenter.z - zone.Position.z) - ZoneSystem.c_ZoneHalfSize, 0f);
+            float dx = Mathf.Max(Mathf.Abs(sectorCenter.x - zone.Position.x) - (float)ZoneSystem.c_ZoneHalfSizeDouble, 0f);
+            float dz = Mathf.Max(Mathf.Abs(sectorCenter.z - zone.Position.z) - (float)ZoneSystem.c_ZoneHalfSizeDouble, 0f);
             return dx * dx + dz * dz <= radius * radius;
         }
 
         internal static float GetCreativeTerrainPatchHalfSize(CreativeZone zone)
         {
             float radius = Mathf.Max(1f, zone.Radius + ModConfig.CreativeTerrainEdgeFalloffWidthValue);
-            float extraBeyondCenterSector = Mathf.Max(0f, radius - ZoneSystem.c_ZoneHalfSize);
+            float extraBeyondCenterSector = Mathf.Max(0f, radius - (float)ZoneSystem.c_ZoneHalfSizeDouble);
             float sectorRings = Mathf.Ceil(extraBeyondCenterSector / ZoneSystem.c_ZoneSize);
-            return ZoneSystem.c_ZoneHalfSize + sectorRings * ZoneSystem.c_ZoneSize;
+            return (float)ZoneSystem.c_ZoneHalfSizeDouble + sectorRings * ZoneSystem.c_ZoneSize;
         }
 
         internal static bool IsPlayerInsideActiveCreativeZone(ZDO playerZdo)
@@ -2141,7 +2141,7 @@ namespace ValheimCreative.Features.Creative
 
         private static string GetLocationName(ZoneSystem.ZoneLocation location)
         {
-            string prefabName = location.m_prefab != null ? location.m_prefab.Name : string.Empty;
+            string prefabName = location.m_prefab != null ? location.m_prefab.name : string.Empty;
             if (!string.IsNullOrWhiteSpace(prefabName))
             {
                 return prefabName;
@@ -2559,7 +2559,7 @@ namespace ValheimCreative.Features.Creative
 
         private static void RegisterCreativePoiLocationInstance(CreativeZone zone, ZoneSystem.ZoneLocation location)
         {
-            Vector2i zoneId = ZoneSystem.GetZone(zone.Position);
+            Vector2s zoneId = ZoneSystem.GetZone(zone.Position);
             ZoneSystem.instance.m_locationInstances[zoneId] = new ZoneSystem.LocationInstance
             {
                 m_location = location,
@@ -2621,7 +2621,7 @@ namespace ValheimCreative.Features.Creative
                 SaveZones();
             }
 
-            Vector2i zoneId = ZoneSystem.GetZone(position);
+            Vector2s zoneId = ZoneSystem.GetZone(position);
             ZoneSystem.instance.m_locationInstances.Remove(zoneId);
             DestroyCreativeTerrainModifiers(position, slotId);
             if (!TryEnsureCreativePoiLocation(zone, out error, out bool poiSpawned))
@@ -2665,12 +2665,12 @@ namespace ValheimCreative.Features.Creative
                 return true;
             }
 
-            Vector2i zone = ZoneSystem.GetZone(position);
+            Vector2s zone = ZoneSystem.GetZone(position);
             bool hasPlacedCreativeLocation =
                 zoneSystem.m_locationInstances.TryGetValue(zone, out ZoneSystem.LocationInstance instance) &&
                 instance.m_placed &&
                 instance.m_location != null &&
-                instance.m_location.m_prefab.Name.Equals(locationName, StringComparison.Ordinal);
+                instance.m_location.m_prefab.name.Equals(locationName, StringComparison.Ordinal);
 
             if (hasPlacedCreativeLocation && !forceRespawn)
             {
@@ -2899,7 +2899,7 @@ namespace ValheimCreative.Features.Creative
             {
                 if (heightmap != null && heightmap.TerrainVSModifier(terrainModifier))
                 {
-                    heightmap.Poke(false);
+                    heightmap.Poke();
                 }
             }
 
@@ -2933,7 +2933,7 @@ namespace ValheimCreative.Features.Creative
             List<ZDO> objects = new();
             float maxDistance = Mathf.Max(1f, zone.Radius);
             int sectorArea = Mathf.CeilToInt(maxDistance / ZoneSystem.c_ZoneSize) + 1;
-            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(zone.Position), sectorArea, 0, objects);
+            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(zone.Position), new SimulationDistance(sectorArea, 0, classic: true), objects);
             skippedOverlap = 0;
 
             foreach (ZDO zdo in objects.Distinct())
@@ -3024,8 +3024,8 @@ namespace ValheimCreative.Features.Creative
                 return;
             }
 
-            Vector2i oldZone = ZoneSystem.GetZone(oldPosition);
-            Vector2i newZone = ZoneSystem.GetZone(newPosition);
+            Vector2s oldZone = ZoneSystem.GetZone(oldPosition);
+            Vector2s newZone = ZoneSystem.GetZone(newPosition);
             if (oldZone == newZone ||
                 !ZoneSystem.instance.m_locationInstances.TryGetValue(oldZone, out ZoneSystem.LocationInstance instance))
             {
@@ -3035,7 +3035,7 @@ namespace ValheimCreative.Features.Creative
             string locationName = ModConfig.CreativeLocationPrefab.Value.Trim();
             if (instance.m_location == null ||
                 instance.m_location.m_prefab == null ||
-                !instance.m_location.m_prefab.Name.Equals(locationName, StringComparison.Ordinal))
+                !instance.m_location.m_prefab.name.Equals(locationName, StringComparison.Ordinal))
             {
                 return;
             }
@@ -3043,10 +3043,10 @@ namespace ValheimCreative.Features.Creative
             if (ZoneSystem.instance.m_locationInstances.TryGetValue(newZone, out ZoneSystem.LocationInstance existing) &&
                 existing.m_location != null &&
                 existing.m_location.m_prefab != null &&
-                !existing.m_location.m_prefab.Name.Equals(locationName, StringComparison.Ordinal))
+                !existing.m_location.m_prefab.name.Equals(locationName, StringComparison.Ordinal))
             {
                 ValheimCreativePlugin.ModLogger.LogWarning(
-                    $"Not moving creative location instance for {slotId}: target zone {newZone} already has {existing.m_location.m_prefab.Name}.");
+                    $"Not moving creative location instance for {slotId}: target zone {newZone} already has {existing.m_location.m_prefab.name}.");
                 return;
             }
 
@@ -3061,7 +3061,7 @@ namespace ValheimCreative.Features.Creative
             {
                 if (heightmap != null && HeightmapIntersects(heightmap, center, radius))
                 {
-                    heightmap.Poke(false);
+                    heightmap.Poke();
                 }
             }
 
@@ -3250,7 +3250,7 @@ namespace ValheimCreative.Features.Creative
 
             float searchRadius = Mathf.Max(1f, radius);
             int sectorArea = Mathf.CeilToInt(searchRadius / ZoneSystem.c_ZoneSize) + 1;
-            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(position), sectorArea, 0, objects);
+            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(position), new SimulationDistance(sectorArea, 0, classic: true), objects);
             return objects
                 .Where(zdo => zdo != null &&
                               zdo.IsValid() &&
@@ -3272,7 +3272,7 @@ namespace ValheimCreative.Features.Creative
             List<ZDO> objects = new();
             float maxDistance = Mathf.Max(1f, radius);
             int sectorArea = Mathf.CeilToInt(maxDistance / ZoneSystem.c_ZoneSize) + 1;
-            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(position), sectorArea, 0, objects);
+            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(position), new SimulationDistance(sectorArea, 0, classic: true), objects);
             int removed = 0;
 
             foreach (ZDO zdo in objects.Distinct())
