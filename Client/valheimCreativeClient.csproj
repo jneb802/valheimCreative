@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Environment.props" />
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>10</LangVersion>
+    <DefineConstants>$(DefineConstants);CREATIVE_CLIENT</DefineConstants>
+    <Nullable>enable</Nullable>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/CreativeVegetationDropPatches.cs" Link="CreativeVegetationDropPatches.cs" />
+  </ItemGroup>
+</Project>

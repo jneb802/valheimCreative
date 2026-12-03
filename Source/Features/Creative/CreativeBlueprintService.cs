@@ -92,6 +92,10 @@ namespace ValheimCreative.Features.Creative
             metadataBiome = metadata.Biome;
             float loadYOffset = metadata.LoadYOffset;
             Vector3 loadOffset = new Vector3(0f, loadYOffset, 0f);
+            ZDO? creator = creatorId == 0 ? null : CreativeSessionManager.FindPlayerZdo(creatorId);
+            Splatform.PlatformUserID platformId = creator == null
+                ? Splatform.PlatformUserID.None
+                : ZNet.instance.GetPlayerList().Find(player => player.m_characterID == creator.m_uid).m_userInfo.m_id;
             HashSet<string> missing = new(StringComparer.Ordinal);
             foreach (BlueprintPieceEntry piece in blueprint.Pieces)
             {
@@ -122,7 +126,7 @@ namespace ValheimCreative.Features.Creative
                 Piece placedPiece = instance.GetComponent<Piece>();
                 if (placedPiece != null)
                 {
-                    placedPiece.SetCreator(creatorId);
+                    placedPiece.SetCreator(creatorId, platformId);
                 }
 
                 instance.GetComponent<WearNTear>()?.OnPlaced();
@@ -401,7 +405,7 @@ namespace ValheimCreative.Features.Creative
             List<ZDO> objects = new();
             float maxDistance = Mathf.Max(1f, session.ZoneRadius);
             int sectorArea = Mathf.CeilToInt(maxDistance / ZoneSystem.c_ZoneSize) + 1;
-            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(session.CreativePosition), sectorArea, 0, objects);
+            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(session.CreativePosition), new SimulationDistance(sectorArea, 0, classic: true), objects);
             Quaternion inverseRotation = Quaternion.Inverse(session.CreativeRotation);
             float maxDistanceSquared = maxDistance * maxDistance;
             List<BlueprintPieceEntry> pieces = new();

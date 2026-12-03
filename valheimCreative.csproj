@@ -2,6 +2,10 @@
 
   <Import Project="Environment.props" />
 
+  <ItemGroup>
+    <Compile Remove="Client/**/*.cs" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <RootNamespace>ValheimCreative</RootNamespace>
