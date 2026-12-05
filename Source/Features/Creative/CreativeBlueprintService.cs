@@ -149,6 +149,39 @@ namespace ValheimCreative.Features.Creative
             return true;
         }
 
+        internal static bool TryReadBlueprint(string fileName, out string path, out BlueprintFile? blueprint, out string error)
+        {
+            path = "";
+            blueprint = null;
+            error = "";
+            try
+            {
+                path = ResolveBlueprintPath(fileName);
+            }
+            catch (ArgumentException ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+
+            if (!File.Exists(path))
+            {
+                error = $"Blueprint was not found: {Path.GetFileName(path)}.";
+                return false;
+            }
+
+            try
+            {
+                blueprint = Parse(path);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = $"Blueprint parse failed: {ex.Message}";
+                return false;
+            }
+        }
+
         private static Vector3 GetLoadAnchor(BlueprintFile blueprint)
         {
             if (blueprint.Pieces.Count == 0)
