@@ -544,30 +544,11 @@ namespace ValheimCreative.Client
             }
         }
 
-        [HarmonyPatch(typeof(WorldGenerator), nameof(WorldGenerator.GetBiomeSector), typeof(Vector3), typeof(bool))]
-        private static class WorldPointBiomeSectorPatch
+        internal static bool TryMapSector(float x, float z, out Vector2 source)
         {
-            private static void Prefix(ref Vector3 __0)
-            {
-                if (TryGetTerrainSample(__0.x, __0.z, out TerrainSample sample))
-                {
-                    __0.x = sample.Source.x;
-                    __0.z = sample.Source.y;
-                }
-            }
-        }
-
-        [HarmonyPatch(typeof(WorldGenerator), nameof(WorldGenerator.GetBiomeSector), typeof(float), typeof(float), typeof(bool))]
-        private static class WorldCoordinatesBiomeSectorPatch
-        {
-            private static void Prefix(ref float __0, ref float __1)
-            {
-                if (TryGetTerrainSample(__0, __1, out TerrainSample sample))
-                {
-                    __0 = sample.Source.x;
-                    __1 = sample.Source.y;
-                }
-            }
+            bool mapped = TryGetTerrainSample(x, z, out TerrainSample sample);
+            source = sample.Source;
+            return mapped;
         }
 
         [HarmonyPatch(typeof(WorldGenerator), nameof(WorldGenerator.GetBiome), typeof(float), typeof(float), typeof(float), typeof(bool))]

@@ -2012,14 +2012,43 @@ namespace ValheimCreative.Features.Creative
             int seed = GetTerrainSourceRandomSeed(zone);
             System.Random random = new(seed);
             Stopwatch stopwatch = Stopwatch.StartNew();
+            AltBiomeWorldData biomeMap = WorldGenerator.instance.m_world.m_biomeData;
+            List<BiomePointCoordinate>? biomePoints = null;
+            if (ZNet.IsSinglePlayer && biomeMap != null && biomeMap.IsReady &&
+                biomeMap.Biomes.TryGetValue(requestedBiome, out BiomeTypeInfo biomeInfo))
+            {
+                biomePoints = requestedBiome == Heightmap.Biome.Ocean ? biomeInfo.AllPoints : biomeInfo.AllPointsAboveSeaLevel;
+            }
+            float minHeight = GetTerrainSourceMinHeight(requestedBiome);
+            int margin = Mathf.Max(1, AltBiomeWorldData.WorldSpaceToMapSpace(zone.Radius) - AltBiomeWorldData.WorldSpaceToMapSpace(0f));
 
             for (int attempt = 0; attempt < attempts; attempt++)
             {
-                double angle = random.NextDouble() * Math.PI * 2.0;
-                double radiusT = random.NextDouble();
-                float distance = Mathf.Sqrt(Mathf.Lerp(minDistance * minDistance, maxDistance * maxDistance, (float)radiusT));
-                float x = Mathf.Cos((float)angle) * distance;
-                float z = Mathf.Sin((float)angle) * distance;
+                float x;
+                float z;
+                if (biomeMap != null && biomePoints != null && biomePoints.Count > 0 && attempt % 2 == 0)
+                {
+                    BiomePointCoordinate cell = biomePoints[random.Next(biomePoints.Count)];
+                    // Use the cached map to avoid expensive terrain tests along biome boundaries.
+                    for (int probe = 1; probe < 16 && !HasBiomeMargin(biomeMap, cell, requestedBiome, margin); probe++)
+                    {
+                        cell = biomePoints[random.Next(biomePoints.Count)];
+                    }
+                    Vector3 point = AltBiomeWorldData.MapSpaceToWorldSpace(cell);
+                    if (point.sqrMagnitude < minDistance * minDistance || point.sqrMagnitude > maxDistance * maxDistance)
+                    {
+                        continue;
+                    }
+                    x = point.x;
+                    z = point.z;
+                }
+                else
+                {
+                    double angle = random.NextDouble() * Math.PI * 2.0;
+                    float distance = Mathf.Sqrt(Mathf.Lerp(minDistance * minDistance, maxDistance * maxDistance, (float)random.NextDouble()));
+                    x = Mathf.Cos((float)angle) * distance;
+                    z = Mathf.Sin((float)angle) * distance;
+                }
                 Heightmap.Biome biome = WorldGenerator.instance.GetBiome(x, z);
                 if (biome != requestedBiome)
                 {
@@ -2027,7 +2056,6 @@ namespace ValheimCreative.Features.Creative
                 }
 
                 float height = WorldGenerator.instance.GetHeight(x, z);
-                float minHeight = GetTerrainSourceMinHeight(biome);
                 if (biome != Heightmap.Biome.Ocean && height < minHeight)
                 {
                     continue;
@@ -2054,6 +2082,16 @@ namespace ValheimCreative.Features.Creative
             error = $"Could not find {requestedBiome} terrain source after {attempts} candidate(s).";
             ValheimCreativePlugin.ModLogger.LogWarning($"{error} elapsedMs={stopwatch.ElapsedMilliseconds}.");
             return false;
+        }
+
+        private static bool HasBiomeMargin(AltBiomeWorldData map, BiomePointCoordinate cell, Heightmap.Biome biome, int margin)
+        {
+            int x = cell.x;
+            int z = cell.y;
+            Heightmap.BiomeIndex index = biome.ToBiomeIndex();
+            return x >= margin && z >= margin && x + margin < map.Size && z + margin < map.Size &&
+                   map.PointBiomes[x - margin, z] == index && map.PointBiomes[x + margin, z] == index &&
+                   map.PointBiomes[x, z - margin] == index && map.PointBiomes[x, z + margin] == index;
         }
 
         private static bool TrySelectPoiTerrainSource(
