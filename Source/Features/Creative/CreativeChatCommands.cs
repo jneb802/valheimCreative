@@ -401,6 +401,16 @@ namespace ValheimCreative.Features.Creative
             if (trimmed.StartsWith(buildPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 commandArgument = trimmed.Substring(buildPrefix.Length).Trim();
+                if (commandArgument.Length == 0)
+                {
+                    command = CreativeCommand.None;
+                    return false;
+                }
+
+                command = CreativeCommand.Build;
+                return true;
+            }
+
             string costPrefix = creative + " cost ";
             if (trimmed.StartsWith(costPrefix, StringComparison.OrdinalIgnoreCase))
             {
@@ -411,7 +421,6 @@ namespace ValheimCreative.Features.Creative
                     return false;
                 }
 
-                command = CreativeCommand.Build;
                 command = CreativeCommand.Cost;
                 return true;
             }
