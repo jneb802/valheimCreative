@@ -64,6 +64,39 @@ namespace ValheimCreative.Features.Creative
             }
         }
 
+        internal static bool CheckLocalInventory(Player player, out string message)
+        {
+            message = "Empty your inventory before entering or leaving a creative zone.";
+            if (player.GetInventory().NrOfItems() > 0)
+            {
+                return false;
+            }
+
+            Type? api = HarmonyLib.AccessTools.TypeByName("ExtraSlots.API");
+            if (api == null)
+            {
+                return true;
+            }
+
+            try
+            {
+                if (api.GetMethod("GetAllExtraSlotsItems")?.Invoke(null, null) is IEnumerable<ItemDrop.ItemData> items)
+                {
+                    foreach (ItemDrop.ItemData item in items)
+                    {
+                        if (item != null) return false;
+                    }
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                ValheimCreativePlugin.ModLogger.LogWarning($"ExtraSlots inventory check failed: {ex.Message}");
+            }
+            message = "Could not check your ExtraSlots inventory.";
+            return false;
+        }
+
         internal static bool RequiresEmptyInventory(CreativeCommand command)
         {
             return ModConfig.RequireEmptyInventory.Value &&

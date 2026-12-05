@@ -1168,10 +1168,22 @@ namespace ValheimCreative.Features.Creative
             return $"{zdoInfo} {instanceInfo} {playerInfo}";
         }
 
-        internal static void Load()
+        internal static void ClearWorld()
         {
             SessionsByPlayerId.Clear();
             ZonesByOwnerId.Clear();
+            LastRegenerateByOwnerId.Clear();
+            LastOutsideZoneRecoveryByPlayerId.Clear();
+            PendingEnvironmentRefreshOwnerIds.Clear();
+            PendingEnvironmentRefreshOwnerIdSet.Clear();
+            VegetationRestoreCheckedOwnerIds.Clear();
+            PendingLocationObjectCleanups.Clear();
+            _nextDeathRecoveryCheck = 0f;
+        }
+
+        internal static void Load()
+        {
+            ClearWorld();
             LoadZones();
 
             string path = GetSessionPath();
@@ -2317,6 +2329,12 @@ namespace ValheimCreative.Features.Creative
                 return null;
             }
 
+            Player local = Player.m_localPlayer;
+            if (local != null && local.m_nview != null && local.m_nview.IsValid() && local.GetPlayerID() == playerId)
+            {
+                return local.m_nview.GetZDO();
+            }
+
             foreach (ZNetPeer peer in ZNet.instance.m_peers)
             {
                 if (peer.m_characterID.IsNone())
@@ -3409,6 +3427,11 @@ namespace ValheimCreative.Features.Creative
 
         private static void SendCreativeKeys(CreativeSession session)
         {
+            if (IsLocalHostPeer(session.PeerId))
+            {
+                session.CreativeKeysSent = true;
+                return;
+            }
             List<string> keys = ZoneSystem.instance.GetGlobalKeys();
             AddKey(keys, GlobalKeys.NoBuildCost);
 
@@ -3440,7 +3463,14 @@ namespace ValheimCreative.Features.Creative
 
         private static void SendNormalKeys(long peerId)
         {
+            if (IsLocalHostPeer(peerId)) return;
             ZRoutedRpc.instance.InvokeRoutedRPC(peerId, "GlobalKeys", ZoneSystem.instance.GetGlobalKeys());
+        }
+
+        internal static bool IsLocalHostPeer(long peerId)
+        {
+            return ZNet.instance != null && ZNet.instance.IsServer() && !ZNet.instance.IsDedicated() &&
+                   peerId == ZNet.GetUID();
         }
 
         private static void AddKey(List<string> keys, GlobalKeys key)
@@ -3467,13 +3497,17 @@ namespace ValheimCreative.Features.Creative
             return GetJsonPath(ModConfig.ZoneFile.Value, "valheimCreative.zones.json");
         }
 
-        private static string GetJsonPath(string configured, string fallback)
+        internal static string GetJsonPath(string configured, string fallback)
         {
             string path = string.IsNullOrWhiteSpace(configured) ? fallback : configured;
 
-            return Path.IsPathRooted(path)
-                ? path
-                : Path.Combine(Paths.ConfigPath, path);
+            path = Path.Combine(Paths.ConfigPath, path);
+            if (ZNet.instance != null && !ZNet.instance.IsDedicated())
+            {
+                return Path.Combine(Path.GetDirectoryName(path)!, "worlds",
+                    ZNet.instance.GetWorldUID().ToString(CultureInfo.InvariantCulture), Path.GetFileName(path));
+            }
+            return path;
         }
 
         private static string DescribePrefab(int prefabHash)

@@ -6,6 +6,7 @@ namespace ValheimCreative.Features.Creative
 {
     internal static class CreativeTerrainSourcePatches
     {
+        [System.ThreadStatic]
         private static bool _samplingSourceTerrain;
 
         private static bool TryMap(float x, float z, out Vector2 source)
@@ -17,6 +18,7 @@ namespace ValheimCreative.Features.Creative
         [HarmonyPatch(typeof(WorldGenerator), nameof(WorldGenerator.GetBiome), typeof(float), typeof(float), typeof(float), typeof(bool))]
         private static class WorldGeneratorGetBiomePatch
         {
+            [HarmonyAfter("warpalicious.valheimCreativeClient")]
             private static bool Prefix(float wx, float wy, ref Heightmap.Biome __result)
             {
                 if (!TryMap(wx, wy, out Vector2 source) || WorldGenerator.instance == null)
@@ -41,6 +43,7 @@ namespace ValheimCreative.Features.Creative
         [HarmonyPatch(typeof(Heightmap), nameof(Heightmap.GetBiome), typeof(Vector3), typeof(float), typeof(bool))]
         private static class HeightmapGetBiomePatch
         {
+            [HarmonyAfter("warpalicious.valheimCreativeClient")]
             private static bool Prefix(Vector3 point, ref Heightmap.Biome __result)
             {
                 if (!TryMap(point.x, point.z, out Vector2 source) || WorldGenerator.instance == null)
@@ -65,6 +68,7 @@ namespace ValheimCreative.Features.Creative
         [HarmonyPatch(typeof(WorldGenerator), nameof(WorldGenerator.GetBiomeHeight))]
         private static class WorldGeneratorGetBiomeHeightPatch
         {
+            [HarmonyAfter("warpalicious.valheimCreativeClient")]
             private static void Prefix(ref Heightmap.Biome biome, ref float wx, ref float wy)
             {
                 if (!TryMap(wx, wy, out Vector2 source) || WorldGenerator.instance == null)
@@ -90,6 +94,7 @@ namespace ValheimCreative.Features.Creative
         [HarmonyPatch(typeof(WorldGenerator), nameof(WorldGenerator.GetHeight), typeof(float), typeof(float))]
         private static class WorldGeneratorGetHeightPatch
         {
+            [HarmonyAfter("warpalicious.valheimCreativeClient")]
             private static bool Prefix(float wx, float wy, ref float __result)
             {
                 if (!TryMap(wx, wy, out Vector2 source) || WorldGenerator.instance == null)
@@ -122,6 +127,7 @@ namespace ValheimCreative.Features.Creative
                     new[] { typeof(float), typeof(float), typeof(Color).MakeByRefType() });
             }
 
+            [HarmonyAfter("warpalicious.valheimCreativeClient")]
             private static bool Prefix(float wx, float wy, ref Color mask, ref float __result)
             {
                 if (!TryMap(wx, wy, out Vector2 source) || WorldGenerator.instance == null)

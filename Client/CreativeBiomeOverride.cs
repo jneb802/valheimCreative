@@ -21,7 +21,10 @@ namespace ValheimCreative.Client
 
         public static void OnOverride(long sender, ZPackage pkg)
         {
-            if (ZNet.instance == null || ZNet.instance.IsServer() || ZNet.instance.GetServerPeer()?.m_uid != sender)
+            if (ZNet.instance == null ||
+                (ZNet.instance.IsServer()
+                    ? !ZNet.IsSinglePlayer || sender != ZNet.GetUID()
+                    : ZNet.instance.GetServerPeer()?.m_uid != sender))
             {
                 return;
             }

@@ -29,7 +29,7 @@ namespace ValheimCreative.Client
         {
             private static void Postfix(ZNet __instance)
             {
-                if (!__instance.IsServer())
+                if (!__instance.IsServer() || (ZNet.IsSinglePlayer && !__instance.IsDedicated()))
                 {
                     ZRoutedRpc.instance.Register<ZPackage>("DiscordTools_CreativeBiomeOverride", CreativeBiomeOverride.OnOverride);
                 }
