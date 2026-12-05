@@ -16,6 +16,7 @@ namespace ValheimCreative.Features.Creative
         Size,
         Offset,
         Load,
+        Cost,
         Save
     }
 }
