@@ -72,7 +72,7 @@ namespace ValheimCreative.Features.Creative
                 return false;
             }
 
-            Type? api = HarmonyLib.AccessTools.TypeByName("ExtraSlots.API");
+            Type? api = Type.GetType("ExtraSlots.API, ExtraSlots", throwOnError: false);
             if (api == null)
             {
                 return true;

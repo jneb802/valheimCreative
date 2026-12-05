@@ -24,6 +24,24 @@ cp "$ROOT/Client/LICENSE" "$DIST_DIR/valheimCreativeClient.LICENSE"
   mv "$PACKAGE_DIR.server.zip" "$DIST_DIR/valheimCreative-$VERSION.zip"
   cp "$DIST_DIR/valheimCreativeClient.dll" "$PLUGIN_DIR/"
   cp "$DIST_DIR/valheimCreativeClient.LICENSE" "$PLUGIN_DIR/"
+  python3 - <<'PY'
+import json
+from pathlib import Path
+
+path = Path("manifest.json")
+manifest = json.loads(path.read_text())
+manifest.update(
+    name="valheimCreativeLocal",
+    description="Load blueprints on off-map terrain in private local Valheim worlds.",
+    dependencies=[
+        "denikson-BepInExPack_Valheim-5.4.2360",
+        "ValheimModding-JsonDotNET-13.0.3",
+        "JereKuusela-Expand_World_Data-1.84.0",
+        "JereKuusela-Expand_World_Prefabs-1.70.0",
+    ],
+)
+path.write_text(json.dumps(manifest, indent=2) + "\n")
+PY
   zip -qr "$PACKAGE_DIR.local.zip" .
   mv "$PACKAGE_DIR.local.zip" "$DIST_DIR/valheimCreative-local-$VERSION.zip"
 )
