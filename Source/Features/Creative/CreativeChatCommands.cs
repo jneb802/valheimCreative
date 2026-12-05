@@ -239,6 +239,7 @@ namespace ValheimCreative.Features.Creative
                 CreativeCommand.Offset => CreativeSessionManager.GetOrSetBlueprintLoadOffset(playerZdo, commandArgument),
                 CreativeCommand.Load => CreativeSessionManager.LoadBlueprint(playerZdo, commandArgument),
                 CreativeCommand.Build => CreativeSessionManager.BuildBlueprint(playerZdo, commandArgument),
+                CreativeCommand.Cost => CreativeBlueprintCost.Report(commandArgument),
                 CreativeCommand.Save => CreativeSessionManager.SaveBlueprint(playerZdo, commandArgument),
                 _ => Array.Empty<string>()
             };
@@ -400,6 +401,10 @@ namespace ValheimCreative.Features.Creative
             if (trimmed.StartsWith(buildPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 commandArgument = trimmed.Substring(buildPrefix.Length).Trim();
+            string costPrefix = creative + " cost ";
+            if (trimmed.StartsWith(costPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                commandArgument = trimmed.Substring(costPrefix.Length).Trim();
                 if (commandArgument.Length == 0)
                 {
                     command = CreativeCommand.None;
@@ -407,6 +412,7 @@ namespace ValheimCreative.Features.Creative
                 }
 
                 command = CreativeCommand.Build;
+                command = CreativeCommand.Cost;
                 return true;
             }
 
