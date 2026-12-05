@@ -303,6 +303,11 @@ namespace ValheimCreative.Features.Creative
 
         internal static IEnumerable<string> ResetCreativeZone(ZDO playerZdo)
         {
+            if (CreativeBuildAnimator.IsRunning)
+            {
+                CreativeBuildAnimator.Stop();
+            }
+
             if (!IsServerReady() || ZDOMan.instance == null)
             {
                 return Lines("Server is not ready yet.");
@@ -937,6 +942,60 @@ namespace ValheimCreative.Features.Creative
             }
 
             return Lines($"Blueprint loaded. Spawned {spawned} object(s).");
+        }
+
+        internal static IEnumerable<string> BuildBlueprint(ZDO playerZdo, string rawArgument)
+        {
+            string[] args = rawArgument.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (args.Length == 1 && args[0].Equals("stop", StringComparison.OrdinalIgnoreCase))
+            {
+                return CreativeBuildAnimator.Stop();
+            }
+
+            const string usage = "Usage: !creative build <blueprintName> [piecesPerStep] [secondsPerStep], or !creative build stop.";
+            int piecesPerStep = CreativeBuildAnimator.DefaultPiecesPerStep;
+            float secondsPerStep = CreativeBuildAnimator.DefaultSecondsPerStep;
+            if (args.Length > 3 ||
+                (args.Length > 1 && (!int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out piecesPerStep) || piecesPerStep < 1)) ||
+                (args.Length > 2 && (!float.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out secondsPerStep) || secondsPerStep < 0f)))
+            {
+                return Lines(usage);
+            }
+
+            long playerId = GetPlayerId(playerZdo);
+            if (!SessionsByPlayerId.TryGetValue(playerId, out CreativeSession session))
+            {
+                return Lines("Use !creative before building a blueprint.");
+            }
+
+            if (CreativeBuildAnimator.IsRunning)
+            {
+                return Lines("A build is already running. Use !creative build stop first.");
+            }
+
+            if (!TryPrepareCreativeTerrain(session.OwnerPlayerId, session.CreativePosition, session.SlotId, out string locationError))
+            {
+                return Lines(locationError);
+            }
+
+            session = SessionsByPlayerId[playerId];
+            if (!CreativeBlueprintService.TryPrepareBlueprintLoad(args[0], session, session.OwnerPlayerId, out BlueprintLoad? load, out string error))
+            {
+                return Lines(error);
+            }
+
+            if (load!.MetadataBiome.HasValue && ApplyBiomeToZone(session.OwnerPlayerId, load.MetadataBiome.Value, out string biomeError))
+            {
+                Save();
+            }
+
+            List<string> lines = CreativeBuildAnimator.Start(load, piecesPerStep, secondsPerStep).ToList();
+            if (load.MissingPrefabs.Count > 0)
+            {
+                lines.Add($"Missing prefabs: {string.Join(", ", load.MissingPrefabs.Take(8))}{(load.MissingPrefabs.Count > 8 ? "..." : "")}.");
+            }
+
+            return lines;
         }
 
         internal static IEnumerable<string> LoadBlueprintForPlayerId(long playerId, string fileName)

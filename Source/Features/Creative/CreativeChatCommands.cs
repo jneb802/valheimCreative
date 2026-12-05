@@ -185,6 +185,7 @@ namespace ValheimCreative.Features.Creative
         {
             return command == CreativeCommand.Reset ||
                    command == CreativeCommand.Load ||
+                   command == CreativeCommand.Build ||
                    command == CreativeCommand.Save ||
                    command == CreativeCommand.Poi
                 ? SlowCommandDedupeSeconds
@@ -237,6 +238,7 @@ namespace ValheimCreative.Features.Creative
                 CreativeCommand.Size => CreativeSessionManager.GetOrSetCurrentCreativeZoneRadius(playerZdo, commandArgument),
                 CreativeCommand.Offset => CreativeSessionManager.GetOrSetBlueprintLoadOffset(playerZdo, commandArgument),
                 CreativeCommand.Load => CreativeSessionManager.LoadBlueprint(playerZdo, commandArgument),
+                CreativeCommand.Build => CreativeSessionManager.BuildBlueprint(playerZdo, commandArgument),
                 CreativeCommand.Save => CreativeSessionManager.SaveBlueprint(playerZdo, commandArgument),
                 _ => Array.Empty<string>()
             };
@@ -391,6 +393,20 @@ namespace ValheimCreative.Features.Creative
                 }
 
                 command = CreativeCommand.Load;
+                return true;
+            }
+
+            string buildPrefix = creative + " build ";
+            if (trimmed.StartsWith(buildPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                commandArgument = trimmed.Substring(buildPrefix.Length).Trim();
+                if (commandArgument.Length == 0)
+                {
+                    command = CreativeCommand.None;
+                    return false;
+                }
+
+                command = CreativeCommand.Build;
                 return true;
             }
 

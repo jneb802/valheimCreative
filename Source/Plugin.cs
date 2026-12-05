@@ -42,6 +42,7 @@ namespace ValheimCreative
             }
 
             CreativeSessionManager.Update();
+            CreativeBuildAnimator.Update();
             CreativeCommandZoneGuard.Update();
         }
 
