@@ -21,7 +21,10 @@ namespace ValheimCreative.Client
 
         public static void OnOverride(long sender, ZPackage pkg)
         {
-            if (ZNet.instance == null || ZNet.instance.IsServer() || ZNet.instance.GetServerPeer()?.m_uid != sender)
+            if (ZNet.instance == null ||
+                (ZNet.instance.IsServer()
+                    ? !ZNet.IsSinglePlayer || sender != ZNet.GetUID()
+                    : ZNet.instance.GetServerPeer()?.m_uid != sender))
             {
                 return;
             }
@@ -539,6 +542,13 @@ namespace ValheimCreative.Client
             {
                 return Mathf.Lerp(FloorHeight, sourceHeight, SourceWeight);
             }
+        }
+
+        internal static bool TryMapSector(float x, float z, out Vector2 source)
+        {
+            bool mapped = TryGetTerrainSample(x, z, out TerrainSample sample);
+            source = sample.Source;
+            return mapped;
         }
 
         [HarmonyPatch(typeof(WorldGenerator), nameof(WorldGenerator.GetBiome), typeof(float), typeof(float), typeof(float), typeof(bool))]

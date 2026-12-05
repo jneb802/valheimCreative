@@ -32,7 +32,7 @@ namespace ValheimCreative.Features.Creative
                 DefinitionsById[definition.Id] = definition;
             }
 
-            foreach (SiegeZoneState zone in LoadState(GetConfigPath(ModConfig.SiegeStateFile.Value, "valheimCreative.siege-zones.json")))
+            foreach (SiegeZoneState zone in LoadState(CreativeSessionManager.GetJsonPath(ModConfig.SiegeStateFile.Value, "valheimCreative.siege-zones.json")))
             {
                 if (!string.IsNullOrWhiteSpace(zone.Id))
                 {
@@ -52,7 +52,7 @@ namespace ValheimCreative.Features.Creative
         internal static void Save()
         {
             WriteJson(
-                GetConfigPath(ModConfig.SiegeStateFile.Value, "valheimCreative.siege-zones.json"),
+                CreativeSessionManager.GetJsonPath(ModConfig.SiegeStateFile.Value, "valheimCreative.siege-zones.json"),
                 new SiegeStateFile
                 {
                     Zones = ZonesById.Values.OrderBy(zone => zone.Id, StringComparer.OrdinalIgnoreCase).ToList()

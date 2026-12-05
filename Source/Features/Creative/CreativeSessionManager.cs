@@ -1168,10 +1168,22 @@ namespace ValheimCreative.Features.Creative
             return $"{zdoInfo} {instanceInfo} {playerInfo}";
         }
 
-        internal static void Load()
+        internal static void ClearWorld()
         {
             SessionsByPlayerId.Clear();
             ZonesByOwnerId.Clear();
+            LastRegenerateByOwnerId.Clear();
+            LastOutsideZoneRecoveryByPlayerId.Clear();
+            PendingEnvironmentRefreshOwnerIds.Clear();
+            PendingEnvironmentRefreshOwnerIdSet.Clear();
+            VegetationRestoreCheckedOwnerIds.Clear();
+            PendingLocationObjectCleanups.Clear();
+            _nextDeathRecoveryCheck = 0f;
+        }
+
+        internal static void Load()
+        {
+            ClearWorld();
             LoadZones();
 
             string path = GetSessionPath();
@@ -2000,14 +2012,43 @@ namespace ValheimCreative.Features.Creative
             int seed = GetTerrainSourceRandomSeed(zone);
             System.Random random = new(seed);
             Stopwatch stopwatch = Stopwatch.StartNew();
+            AltBiomeWorldData biomeMap = WorldGenerator.instance.m_world.m_biomeData;
+            List<BiomePointCoordinate>? biomePoints = null;
+            if (ZNet.IsSinglePlayer && biomeMap != null && biomeMap.IsReady &&
+                biomeMap.Biomes.TryGetValue(requestedBiome, out BiomeTypeInfo biomeInfo))
+            {
+                biomePoints = requestedBiome == Heightmap.Biome.Ocean ? biomeInfo.AllPoints : biomeInfo.AllPointsAboveSeaLevel;
+            }
+            float minHeight = GetTerrainSourceMinHeight(requestedBiome);
+            int margin = Mathf.Max(1, AltBiomeWorldData.WorldSpaceToMapSpace(zone.Radius) - AltBiomeWorldData.WorldSpaceToMapSpace(0f));
 
             for (int attempt = 0; attempt < attempts; attempt++)
             {
-                double angle = random.NextDouble() * Math.PI * 2.0;
-                double radiusT = random.NextDouble();
-                float distance = Mathf.Sqrt(Mathf.Lerp(minDistance * minDistance, maxDistance * maxDistance, (float)radiusT));
-                float x = Mathf.Cos((float)angle) * distance;
-                float z = Mathf.Sin((float)angle) * distance;
+                float x;
+                float z;
+                if (biomeMap != null && biomePoints != null && biomePoints.Count > 0 && attempt % 2 == 0)
+                {
+                    BiomePointCoordinate cell = biomePoints[random.Next(biomePoints.Count)];
+                    // Use the cached map to avoid expensive terrain tests along biome boundaries.
+                    for (int probe = 1; probe < 16 && !HasBiomeMargin(biomeMap, cell, requestedBiome, margin); probe++)
+                    {
+                        cell = biomePoints[random.Next(biomePoints.Count)];
+                    }
+                    Vector3 point = AltBiomeWorldData.MapSpaceToWorldSpace(cell);
+                    if (point.sqrMagnitude < minDistance * minDistance || point.sqrMagnitude > maxDistance * maxDistance)
+                    {
+                        continue;
+                    }
+                    x = point.x;
+                    z = point.z;
+                }
+                else
+                {
+                    double angle = random.NextDouble() * Math.PI * 2.0;
+                    float distance = Mathf.Sqrt(Mathf.Lerp(minDistance * minDistance, maxDistance * maxDistance, (float)random.NextDouble()));
+                    x = Mathf.Cos((float)angle) * distance;
+                    z = Mathf.Sin((float)angle) * distance;
+                }
                 Heightmap.Biome biome = WorldGenerator.instance.GetBiome(x, z);
                 if (biome != requestedBiome)
                 {
@@ -2015,7 +2056,6 @@ namespace ValheimCreative.Features.Creative
                 }
 
                 float height = WorldGenerator.instance.GetHeight(x, z);
-                float minHeight = GetTerrainSourceMinHeight(biome);
                 if (biome != Heightmap.Biome.Ocean && height < minHeight)
                 {
                     continue;
@@ -2042,6 +2082,16 @@ namespace ValheimCreative.Features.Creative
             error = $"Could not find {requestedBiome} terrain source after {attempts} candidate(s).";
             ValheimCreativePlugin.ModLogger.LogWarning($"{error} elapsedMs={stopwatch.ElapsedMilliseconds}.");
             return false;
+        }
+
+        private static bool HasBiomeMargin(AltBiomeWorldData map, BiomePointCoordinate cell, Heightmap.Biome biome, int margin)
+        {
+            int x = cell.x;
+            int z = cell.y;
+            Heightmap.BiomeIndex index = biome.ToBiomeIndex();
+            return x >= margin && z >= margin && x + margin < map.Size && z + margin < map.Size &&
+                   map.PointBiomes[x - margin, z] == index && map.PointBiomes[x + margin, z] == index &&
+                   map.PointBiomes[x, z - margin] == index && map.PointBiomes[x, z + margin] == index;
         }
 
         private static bool TrySelectPoiTerrainSource(
@@ -2315,6 +2365,12 @@ namespace ValheimCreative.Features.Creative
             if (ZNet.instance == null || ZDOMan.instance == null)
             {
                 return null;
+            }
+
+            Player local = Player.m_localPlayer;
+            if (local != null && local.m_nview != null && local.m_nview.IsValid() && local.GetPlayerID() == playerId)
+            {
+                return local.m_nview.GetZDO();
             }
 
             foreach (ZNetPeer peer in ZNet.instance.m_peers)
@@ -3409,6 +3465,11 @@ namespace ValheimCreative.Features.Creative
 
         private static void SendCreativeKeys(CreativeSession session)
         {
+            if (IsLocalHostPeer(session.PeerId))
+            {
+                session.CreativeKeysSent = true;
+                return;
+            }
             List<string> keys = ZoneSystem.instance.GetGlobalKeys();
             AddKey(keys, GlobalKeys.NoBuildCost);
 
@@ -3440,7 +3501,14 @@ namespace ValheimCreative.Features.Creative
 
         private static void SendNormalKeys(long peerId)
         {
+            if (IsLocalHostPeer(peerId)) return;
             ZRoutedRpc.instance.InvokeRoutedRPC(peerId, "GlobalKeys", ZoneSystem.instance.GetGlobalKeys());
+        }
+
+        internal static bool IsLocalHostPeer(long peerId)
+        {
+            return ZNet.instance != null && ZNet.instance.IsServer() && !ZNet.instance.IsDedicated() &&
+                   peerId == ZNet.GetUID();
         }
 
         private static void AddKey(List<string> keys, GlobalKeys key)
@@ -3467,13 +3535,17 @@ namespace ValheimCreative.Features.Creative
             return GetJsonPath(ModConfig.ZoneFile.Value, "valheimCreative.zones.json");
         }
 
-        private static string GetJsonPath(string configured, string fallback)
+        internal static string GetJsonPath(string configured, string fallback)
         {
             string path = string.IsNullOrWhiteSpace(configured) ? fallback : configured;
 
-            return Path.IsPathRooted(path)
-                ? path
-                : Path.Combine(Paths.ConfigPath, path);
+            path = Path.Combine(Paths.ConfigPath, path);
+            if (ZNet.instance != null && !ZNet.instance.IsDedicated())
+            {
+                return Path.Combine(Path.GetDirectoryName(path)!, "worlds",
+                    ZNet.instance.GetWorldUID().ToString(CultureInfo.InvariantCulture), Path.GetFileName(path));
+            }
+            return path;
         }
 
         private static string DescribePrefab(int prefabHash)
