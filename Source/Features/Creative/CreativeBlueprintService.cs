@@ -80,34 +80,12 @@ namespace ValheimCreative.Features.Creative
                 return false;
             }
 
-            string path;
-            try
+            if (!TryReadBlueprint(fileName, out string path, out BlueprintFile? blueprint, out error) || blueprint == null)
             {
-                path = ResolveBlueprintPath(fileName);
-            }
-            catch (ArgumentException ex)
-            {
-                error = ex.Message;
-                return false;
-            }
-
-            if (!File.Exists(path))
-            {
-                error = $"Blueprint was not found: {Path.GetFileName(path)}.";
                 return false;
             }
 
             string safeName = Path.GetFileName(path);
-            BlueprintFile blueprint;
-            try
-            {
-                blueprint = Parse(path);
-            }
-            catch (Exception ex)
-            {
-                error = $"Blueprint parse failed: {ex.Message}";
-                return false;
-            }
 
             Quaternion zoneRotation = session.CreativeRotation;
             Vector3 origin = session.CreativePosition;
@@ -186,6 +164,39 @@ namespace ValheimCreative.Features.Creative
             }
 
             return instance;
+        }
+
+        internal static bool TryReadBlueprint(string fileName, out string path, out BlueprintFile? blueprint, out string error)
+        {
+            path = "";
+            blueprint = null;
+            error = "";
+            try
+            {
+                path = ResolveBlueprintPath(fileName);
+            }
+            catch (ArgumentException ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+
+            if (!File.Exists(path))
+            {
+                error = $"Blueprint was not found: {Path.GetFileName(path)}.";
+                return false;
+            }
+
+            try
+            {
+                blueprint = Parse(path);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = $"Blueprint parse failed: {ex.Message}";
+                return false;
+            }
         }
 
         private static Vector3 GetLoadAnchor(BlueprintFile blueprint)
