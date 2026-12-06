@@ -1,16 +1,62 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 using UnityEngine;
 using ValheimCreative.Configuration;
 
 namespace ValheimCreative.Features.Creative
 {
+    [HarmonyPatch(typeof(Chat), nameof(Chat.SendText))]
     internal static class CreativeChatCommands
     {
         private static readonly int SayHash = "Say".GetStableHashCode();
         private const float DefaultCommandDedupeSeconds = 1f;
         private const float SlowCommandDedupeSeconds = 30f;
         private static readonly Dictionary<string, float> RecentCommandExpirations = new();
+
+        private static bool Prefix(Chat __instance, Talker.Type type, string text)
+        {
+            if (!ModConfig.EnableCreativeCommands.Value || type != Talker.Type.Normal ||
+                ZNet.instance == null || !ZNet.IsSinglePlayer || Player.m_localPlayer == null ||
+                !TryParseCommand(text, out CreativeCommand command, out string argument))
+            {
+                return true;
+            }
+
+            Player player = Player.m_localPlayer;
+            if (player.m_nview == null || !player.m_nview.IsValid())
+            {
+                __instance.AddString("[Creative] Your character is still loading.");
+                return false;
+            }
+
+            if ((command == CreativeCommand.Enter || command == CreativeCommand.Join) &&
+                !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("warpalicious.valheimCreativeClient"))
+            {
+                __instance.AddString("[Creative] Install the Creative terrain client before entering an off-map zone.");
+                return false;
+            }
+
+            if ((command == CreativeCommand.Enter || command == CreativeCommand.Return || command == CreativeCommand.Join) &&
+                (player.IsTeleporting() || player.m_teleportCooldown < 2f))
+            {
+                __instance.AddString("[Creative] Wait a moment before teleporting.");
+                return false;
+            }
+
+            if (CreativeInventoryGate.RequiresEmptyInventory(command) &&
+                !CreativeInventoryGate.CheckLocalInventory(player, out string message))
+            {
+                __instance.AddString("[Creative] " + message);
+                return false;
+            }
+
+            foreach (string line in ExecuteCommand(ZNet.GetUID(), player.m_nview.GetZDO(), player.GetPlayerName(), command, argument))
+            {
+                __instance.AddString("[Creative] " + line);
+            }
+            return false;
+        }
 
         internal static bool TryConsumeRoutedSay(ZRoutedRpc.RoutedRPCData rpcData)
         {

@@ -26,8 +26,6 @@ namespace ValheimCreative
             CreativeInventoryGate.RegisterRoutedRpcHandler();
             CreativeSiegePortalRpc.RegisterRoutedRpcHandler();
             CreativeConsoleCommands.Register();
-            CreativeSessionManager.Load();
-            CreativeSiegeService.Load();
 
             _harmony.PatchAll(Assembly.GetExecutingAssembly());
             ModLogger.LogInfo($"{ModName} {ModVersion} loaded.");
@@ -49,10 +47,31 @@ namespace ValheimCreative
 
         private void OnDestroy()
         {
-            CreativeSessionManager.Save();
-            CreativeSiegeService.Save();
             _harmony.UnpatchSelf();
             Config.Save();
+        }
+
+        [HarmonyPatch(typeof(ZNet), "Awake")]
+        private static class WorldStarted
+        {
+            private static void Postfix(ZNet __instance)
+            {
+                if (!__instance.IsServer() || __instance.GetWorld() == null) return;
+                CreativeSessionManager.Load();
+                CreativeSiegeService.Load();
+            }
+        }
+
+        [HarmonyPatch(typeof(ZNet), "OnDestroy")]
+        private static class WorldStopped
+        {
+            private static void Prefix(ZNet __instance)
+            {
+                if (!__instance.IsServer() || __instance.GetWorld() == null) return;
+                CreativeSessionManager.Save();
+                CreativeSiegeService.Save();
+                CreativeSessionManager.ClearWorld();
+            }
         }
     }
 }
