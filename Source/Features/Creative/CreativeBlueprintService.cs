@@ -48,6 +48,30 @@ namespace ValheimCreative.Features.Creative
             spawned = 0;
             missingPrefabs = new List<string>();
             metadataBiome = null;
+            if (!TryPrepareBlueprintLoad(fileName, session, creatorId, out BlueprintLoad? load, out error))
+            {
+                return false;
+            }
+
+            foreach (BlueprintPlacement placement in load!.Placements)
+            {
+                SpawnPlacement(load, placement);
+                spawned++;
+            }
+
+            missingPrefabs = load.MissingPrefabs;
+            metadataBiome = load.MetadataBiome;
+            return true;
+        }
+
+        internal static bool TryPrepareBlueprintLoad(
+            string fileName,
+            CreativeSession session,
+            long creatorId,
+            out BlueprintLoad? load,
+            out string error)
+        {
+            load = null;
             error = "";
 
             if (!IsRuntimeReady())
@@ -56,47 +80,24 @@ namespace ValheimCreative.Features.Creative
                 return false;
             }
 
-            string path;
-            try
+            if (!TryReadBlueprint(fileName, out string path, out BlueprintFile? blueprint, out error) || blueprint == null)
             {
-                path = ResolveBlueprintPath(fileName);
-            }
-            catch (ArgumentException ex)
-            {
-                error = ex.Message;
-                return false;
-            }
-
-            if (!File.Exists(path))
-            {
-                error = $"Blueprint was not found: {Path.GetFileName(path)}.";
                 return false;
             }
 
             string safeName = Path.GetFileName(path);
-            BlueprintFile blueprint;
-            try
-            {
-                blueprint = Parse(path);
-            }
-            catch (Exception ex)
-            {
-                error = $"Blueprint parse failed: {ex.Message}";
-                return false;
-            }
 
             Quaternion zoneRotation = session.CreativeRotation;
             Vector3 origin = session.CreativePosition;
             Vector3 loadAnchor = GetLoadAnchor(blueprint);
             BlueprintMetadata metadata = GetMetadata(safeName);
-            metadataBiome = metadata.Biome;
-            float loadYOffset = metadata.LoadYOffset;
-            Vector3 loadOffset = new Vector3(0f, loadYOffset, 0f);
+            Vector3 loadOffset = new Vector3(0f, metadata.LoadYOffset, 0f);
             ZDO? creator = creatorId == 0 ? null : CreativeSessionManager.FindPlayerZdo(creatorId);
             Splatform.PlatformUserID platformId = creator == null
                 ? Splatform.PlatformUserID.None
                 : ZNet.instance.GetPlayerList().Find(player => player.m_characterID == creator.m_uid).m_userInfo.m_id;
             HashSet<string> missing = new(StringComparer.Ordinal);
+            List<BlueprintPlacement> placements = new(blueprint.Pieces.Count);
             foreach (BlueprintPieceEntry piece in blueprint.Pieces)
             {
                 GameObject? prefab = ZNetScene.instance.GetPrefab(piece.PrefabName);
@@ -107,46 +108,62 @@ namespace ValheimCreative.Features.Creative
                     continue;
                 }
 
-                Vector3 position = origin + loadOffset + zoneRotation * (piece.LocalPosition - loadAnchor);
-                Quaternion rotation = zoneRotation * piece.LocalRotation;
-                GameObject instance = UnityEngine.Object.Instantiate(prefab, position, rotation);
-                if (piece.Scale != Vector3.one)
-                {
-                    ZNetView instanceView = instance.GetComponent<ZNetView>();
-                    if (instanceView != null)
-                    {
-                        instanceView.SetLocalScale(piece.Scale);
-                    }
-                    else
-                    {
-                        instance.transform.localScale = piece.Scale;
-                    }
-                }
-
-                Piece placedPiece = instance.GetComponent<Piece>();
-                if (placedPiece != null)
-                {
-                    placedPiece.SetCreator(creatorId, platformId);
-                }
-
-                instance.GetComponent<WearNTear>()?.OnPlaced();
-                ZNetView? placedView = instance.GetComponent<ZNetView>();
-                ZDO? zdo = placedView != null ? placedView.GetZDO() : null;
-                if (zdo != null)
-                {
-                    zdo.Set(CreativeBlueprintHash, safeName);
-                    zdo.Set(CreativeBlueprintZoneHash, session.SlotId);
-                    if (!string.IsNullOrEmpty(piece.Data))
-                    {
-                        zdo.Set(CreativeBlueprintDataHash, piece.Data);
-                    }
-                }
-
-                spawned++;
+                placements.Add(new BlueprintPlacement(
+                    prefab,
+                    origin + loadOffset + zoneRotation * (piece.LocalPosition - loadAnchor),
+                    zoneRotation * piece.LocalRotation,
+                    piece.Scale,
+                    piece.Data));
             }
 
-            missingPrefabs = missing.OrderBy(name => name, StringComparer.Ordinal).ToList();
+            load = new BlueprintLoad(
+                safeName,
+                session.SlotId,
+                origin,
+                creatorId,
+                platformId,
+                placements,
+                missing.OrderBy(name => name, StringComparer.Ordinal).ToList(),
+                metadata.Biome);
             return true;
+        }
+
+        internal static GameObject SpawnPlacement(BlueprintLoad load, BlueprintPlacement placement)
+        {
+            GameObject instance = UnityEngine.Object.Instantiate(placement.Prefab, placement.Position, placement.Rotation);
+            if (placement.Scale != Vector3.one)
+            {
+                ZNetView instanceView = instance.GetComponent<ZNetView>();
+                if (instanceView != null)
+                {
+                    instanceView.SetLocalScale(placement.Scale);
+                }
+                else
+                {
+                    instance.transform.localScale = placement.Scale;
+                }
+            }
+
+            Piece placedPiece = instance.GetComponent<Piece>();
+            if (placedPiece != null)
+            {
+                placedPiece.SetCreator(load.CreatorId, load.PlatformId);
+            }
+
+            instance.GetComponent<WearNTear>()?.OnPlaced();
+            ZNetView? placedView = instance.GetComponent<ZNetView>();
+            ZDO? zdo = placedView != null ? placedView.GetZDO() : null;
+            if (zdo != null)
+            {
+                zdo.Set(CreativeBlueprintHash, load.BlueprintName);
+                zdo.Set(CreativeBlueprintZoneHash, load.SlotId);
+                if (!string.IsNullOrEmpty(placement.Data))
+                {
+                    zdo.Set(CreativeBlueprintDataHash, placement.Data);
+                }
+            }
+
+            return instance;
         }
 
         internal static bool TryReadBlueprint(string fileName, out string path, out BlueprintFile? blueprint, out string error)
