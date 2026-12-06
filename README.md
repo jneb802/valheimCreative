@@ -25,6 +25,9 @@ Creative sessions send these targeted keys by default:
 
 The mod does not call `ZoneSystem.SetGlobalKey` for these keys, so the real world keys are not changed for other players.
 
+Pieces inside a creative zone never break from missing structural support, so a
+blueprint made where support was off stands as it was made.
+
 ## Install
 
 Install `valheimCreative.dll` on the dedicated server.
@@ -89,7 +92,9 @@ movement.
 
 ## Blueprint Metadata
 
-Loaded blueprints are anchored by their bottom-center bounds. To adjust one
+Loaded blueprints are anchored by their bottom-center bounds, placed on the
+terrain height under the zone center (the flat pad, world patch or POI terrain
+sets that height). To adjust one
 blueprint after that anchor is calculated, or to set the biome applied when it
 loads, create `blueprint-metadata.json` in the configured blueprint directory:
 

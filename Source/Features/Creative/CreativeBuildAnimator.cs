@@ -8,8 +8,7 @@ namespace ValheimCreative.Features.Creative
 {
     /// <summary>
     /// Places a blueprint a few pieces at a time, bottom-up and from the center outward, for build time-lapse capture.
-    /// Pieces placed during the animation do not take damage from missing support until the last step,
-    /// because a piece can appear before the piece that holds it up.
+    /// Pieces in a creative zone never lose support (client CreativeZoneSupport), so the order is for the look only.
     /// </summary>
     internal static class CreativeBuildAnimator
     {
@@ -70,13 +69,7 @@ namespace ValheimCreative.Features.Creative
             int end = Math.Min(job.Next + job.PiecesPerStep, job.Order.Count);
             for (; job.Next < end; job.Next++)
             {
-                GameObject instance = CreativeBlueprintService.SpawnPlacement(job.Load, job.Order[job.Next]);
-                WearNTear? wear = instance.GetComponent<WearNTear>();
-                if (wear != null && wear.m_noSupportWear)
-                {
-                    wear.m_noSupportWear = false;
-                    job.Held.Add(wear);
-                }
+                CreativeBlueprintService.SpawnPlacement(job.Load, job.Order[job.Next]);
             }
 
             job.NextStepTime = Time.time + job.SecondsPerStep;
@@ -93,14 +86,6 @@ namespace ValheimCreative.Features.Creative
             if (job == null)
             {
                 return;
-            }
-
-            foreach (WearNTear wear in job.Held)
-            {
-                if (wear != null)
-                {
-                    wear.m_noSupportWear = true;
-                }
             }
 
             ValheimCreativePlugin.ModLogger.LogInfo(
@@ -138,7 +123,6 @@ namespace ValheimCreative.Features.Creative
             internal float StartTime { get; }
             internal float NextStepTime { get; set; }
             internal int Next { get; set; }
-            internal List<WearNTear> Held { get; } = new();
         }
     }
 }

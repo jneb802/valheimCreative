@@ -84,6 +84,23 @@ namespace ValheimCreative.Client
             private static void Postfix() => CreativeBiomeOverride.ClearAll();
         }
 
+        // A creative zone is a build sandbox: a blueprint made where structural support was off
+        // must stand as it was made. Support is checked by the piece owner, so the client patches it.
+        [HarmonyPatch(typeof(WearNTear), "HaveSupport")]
+        private static class CreativeZoneSupport
+        {
+            private static bool Prefix(WearNTear __instance, ref bool __result)
+            {
+                if (!CreativeBiomeOverride.ContainsZone(__instance.transform.position))
+                {
+                    return true;
+                }
+
+                __result = true;
+                return false;
+            }
+        }
+
         [HarmonyPatch(typeof(Player), "EdgeOfWorldKill")]
         private static class CreativeTerrainBoundary
         {

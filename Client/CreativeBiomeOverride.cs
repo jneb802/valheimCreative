@@ -238,6 +238,21 @@ namespace ValheimCreative.Client
             return false;
         }
 
+        public static bool ContainsZone(Vector3 point)
+        {
+            foreach (OverrideZone zone in _activeZones)
+            {
+                float dx = point.x - zone.Center.x;
+                float dz = point.z - zone.Center.z;
+                if (dx * dx + dz * dz <= zone.RadiusSquared)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public static bool ContainsTerrainOverride(Vector3 point)
         {
             foreach (OverrideZone zone in _activeZones)
