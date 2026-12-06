@@ -88,7 +88,7 @@ namespace ValheimCreative.Features.Creative
             string safeName = Path.GetFileName(path);
 
             Quaternion zoneRotation = session.CreativeRotation;
-            Vector3 origin = session.CreativePosition;
+            Vector3 origin = GetGroundOrigin(session.CreativePosition);
             Vector3 loadAnchor = GetLoadAnchor(blueprint);
             BlueprintMetadata metadata = GetMetadata(safeName);
             Vector3 loadOffset = new Vector3(0f, metadata.LoadYOffset, 0f);
@@ -197,6 +197,19 @@ namespace ValheimCreative.Features.Creative
                 error = $"Blueprint parse failed: {ex.Message}";
                 return false;
             }
+        }
+
+        // The zone terrain (flat pad, world patch or POI) sets the ground height, not the stored
+        // creative position. Place the build on the terrain under the zone center.
+        private static Vector3 GetGroundOrigin(Vector3 creativePosition)
+        {
+            Vector3 origin = creativePosition;
+            if (ZoneSystem.instance != null && ZoneSystem.instance.GetGroundHeight(creativePosition, out float groundHeight))
+            {
+                origin.y = groundHeight;
+            }
+
+            return origin;
         }
 
         private static Vector3 GetLoadAnchor(BlueprintFile blueprint)
