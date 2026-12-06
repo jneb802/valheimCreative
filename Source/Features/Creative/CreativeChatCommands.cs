@@ -191,6 +191,7 @@ namespace ValheimCreative.Features.Creative
                 CreativeCommand.Size => CreativeSessionManager.GetOrSetCurrentCreativeZoneRadius(playerZdo, commandArgument),
                 CreativeCommand.Offset => CreativeSessionManager.GetOrSetBlueprintLoadOffset(playerZdo, commandArgument),
                 CreativeCommand.Load => CreativeSessionManager.LoadBlueprint(playerZdo, commandArgument),
+                CreativeCommand.Cost => CreativeBlueprintCost.Report(commandArgument),
                 CreativeCommand.Save => CreativeSessionManager.SaveBlueprint(playerZdo, commandArgument),
                 _ => Array.Empty<string>()
             };
@@ -345,6 +346,20 @@ namespace ValheimCreative.Features.Creative
                 }
 
                 command = CreativeCommand.Load;
+                return true;
+            }
+
+            string costPrefix = creative + " cost ";
+            if (trimmed.StartsWith(costPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                commandArgument = trimmed.Substring(costPrefix.Length).Trim();
+                if (commandArgument.Length == 0)
+                {
+                    command = CreativeCommand.None;
+                    return false;
+                }
+
+                command = CreativeCommand.Cost;
                 return true;
             }
 
