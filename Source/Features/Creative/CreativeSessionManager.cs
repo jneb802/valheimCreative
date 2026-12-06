@@ -1150,12 +1150,16 @@ namespace ValheimCreative.Features.Creative
 
             foreach (CreativeSession session in SessionsByPlayerId.Values)
             {
+                // A session loaded with the world keeps the peer id of an earlier run until its player is online.
+                // Sending to that id loses the keys and the biome override, and marking them sent stops Update
+                // from sending them when the player spawns. Update sends them then.
                 ZDO? playerZdo = FindPlayerZdo(session.PlayerId);
-                if (playerZdo != null)
+                if (playerZdo == null)
                 {
-                    session.PeerId = ResolvePeerId(playerZdo, session.PeerId);
+                    continue;
                 }
 
+                session.PeerId = ResolvePeerId(playerZdo, session.PeerId);
                 SendSessionKeys(session);
                 CreativeBiomeService.SendOverride(session);
                 CreativeCommandZoneGuard.SendState(session);
