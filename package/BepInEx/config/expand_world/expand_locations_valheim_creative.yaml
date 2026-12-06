@@ -12,12 +12,6 @@
   quantity: 0
   exteriorRadius: 32
   clearArea: true
-  levelArea: true
-  levelRadius: 28
-  levelBorder: 8
-  paint: paved_dirt
-  paintRadius: 30
-  paintBorder: 4
   objects:
     - digg_v2,0,0,0,0,0,0,1,1,1,1,creative_terrain_modifier
   locationObjectSwap:
