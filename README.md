@@ -25,6 +25,9 @@ Creative sessions send these targeted keys by default:
 
 The mod does not call `ZoneSystem.SetGlobalKey` for these keys, so the real world keys are not changed for other players.
 
+Pieces inside a creative zone never break from missing structural support, so a
+blueprint made where support was off stands as it was made.
+
 ## Install
 
 Install `valheimCreative.dll` on the dedicated server.
