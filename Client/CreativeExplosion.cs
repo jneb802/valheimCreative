@@ -156,7 +156,7 @@ namespace ValheimCreative.Client
             Vector3 center = settings.Center ?? FindCenter(Player.m_localPlayer.transform.position, settings.Radius);
             List<Piece> pieces = new();
             Piece.GetAllPiecesInRadius(center, settings.Radius, pieces);
-            pieces = pieces.Where(piece => piece != null && piece.m_nview != null && piece.m_nview.IsValid() &&
+            pieces = pieces.Where(piece => piece != null && piece.GetComponent<ZNetView>() is ZNetView view && view.IsValid() &&
                 piece.GetComponent<Character>() == null).ToList();
             if (pieces.Count == 0) return $"No pieces within {settings.Radius:0.#} m of {Format(center)}.";
 
@@ -186,7 +186,8 @@ namespace ValheimCreative.Client
                 if (index % dustEvery == 0)
                     piece.GetComponent<WearNTear>()?.m_destroyedEffect.Create(source.position, source.rotation);
 
-                if (!piece.m_nview.IsOwner()) piece.m_nview.ClaimOwnership();
+                ZNetView view = piece.GetComponent<ZNetView>();
+                if (!view.IsOwner()) view.ClaimOwnership();
                 ZNetScene.instance.Destroy(piece.gameObject);
             }
 
