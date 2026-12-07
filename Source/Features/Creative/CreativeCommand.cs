@@ -18,6 +18,7 @@ namespace ValheimCreative.Features.Creative
         Load,
         Build,
         Cost,
+        Plan,
         Save
     }
 }

@@ -952,14 +952,9 @@ namespace ValheimCreative.Features.Creative
                 return CreativeBuildAnimator.Stop();
             }
 
-            const string usage = "Usage: !creative build <blueprintName> [piecesPerStep] [secondsPerStep], or !creative build stop.";
-            int piecesPerStep = CreativeBuildAnimator.DefaultPiecesPerStep;
-            float secondsPerStep = CreativeBuildAnimator.DefaultSecondsPerStep;
-            if (args.Length > 3 ||
-                (args.Length > 1 && (!int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out piecesPerStep) || piecesPerStep < 1)) ||
-                (args.Length > 2 && (!float.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out secondsPerStep) || secondsPerStep < 0f)))
+            if (!TryParseBuildArguments(args, out int piecesPerStep, out float secondsPerStep, out bool planOrder, out float pauseSeconds))
             {
-                return Lines(usage);
+                return Lines("Usage: !creative build <blueprintName> [piecesPerStep] [secondsPerStep] [order=plan|height] [pause=<seconds>], or !creative build stop.");
             }
 
             long playerId = GetPlayerId(playerZdo);
@@ -989,13 +984,60 @@ namespace ValheimCreative.Features.Creative
                 Save();
             }
 
-            List<string> lines = CreativeBuildAnimator.Start(load, piecesPerStep, secondsPerStep).ToList();
+            BuildPlan? plan = null;
+            if (planOrder && !CreativeBuildPlanner.TryCreatePlan(args[0], out plan, out error))
+            {
+                return Lines(error);
+            }
+
+            List<string> lines = (plan != null
+                ? CreativeBuildAnimator.Start(load, plan, piecesPerStep, secondsPerStep, pauseSeconds)
+                : CreativeBuildAnimator.Start(load, piecesPerStep, secondsPerStep)).ToList();
             if (load.MissingPrefabs.Count > 0)
             {
                 lines.Add($"Missing prefabs: {string.Join(", ", load.MissingPrefabs.Take(8))}{(load.MissingPrefabs.Count > 8 ? "..." : "")}.");
             }
 
             return lines;
+        }
+
+        private static bool TryParseBuildArguments(string[] args, out int piecesPerStep, out float secondsPerStep, out bool planOrder, out float pauseSeconds)
+        {
+            piecesPerStep = CreativeBuildAnimator.DefaultPiecesPerStep;
+            secondsPerStep = CreativeBuildAnimator.DefaultSecondsPerStep;
+            planOrder = false;
+            pauseSeconds = 0f;
+            int positional = 0;
+            foreach (string arg in args.Skip(1))
+            {
+                int equals = arg.IndexOf('=');
+                if (equals < 0)
+                {
+                    positional++;
+                    bool valid = positional == 1
+                        ? int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out piecesPerStep) && piecesPerStep >= 1
+                        : positional == 2 && float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out secondsPerStep) && secondsPerStep >= 0f;
+                    if (!valid)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                string key = arg.Substring(0, equals).ToLowerInvariant();
+                string value = arg.Substring(equals + 1).ToLowerInvariant();
+                if (key == "order" && (value == "plan" || value == "height"))
+                {
+                    planOrder = value == "plan";
+                }
+                else if (key != "pause" || !float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out pauseSeconds) || pauseSeconds < 0f)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         internal static IEnumerable<string> LoadBlueprintForPlayerId(long playerId, string fileName)

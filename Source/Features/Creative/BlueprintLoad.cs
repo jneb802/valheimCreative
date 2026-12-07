@@ -5,8 +5,9 @@ namespace ValheimCreative.Features.Creative
 {
     internal sealed class BlueprintPlacement
     {
-        internal BlueprintPlacement(GameObject prefab, Vector3 position, Quaternion rotation, Vector3 scale, string data)
+        internal BlueprintPlacement(int index, GameObject prefab, Vector3 position, Quaternion rotation, Vector3 scale, string data)
         {
+            Index = index;
             Prefab = prefab;
             Position = position;
             Rotation = rotation;
@@ -14,6 +15,8 @@ namespace ValheimCreative.Features.Creative
             Data = data;
         }
 
+        /// <summary>Position of the piece in the blueprint file.</summary>
+        internal int Index { get; }
         internal GameObject Prefab { get; }
         internal Vector3 Position { get; }
         internal Quaternion Rotation { get; }
