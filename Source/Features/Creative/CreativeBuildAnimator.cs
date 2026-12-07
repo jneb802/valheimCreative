@@ -149,6 +149,9 @@ namespace ValheimCreative.Features.Creative
             plan.Json["build"] = new JObject
             {
                 ["state"] = state,
+                // start and end are game seconds (Time.time) since the first piece: the clock of cameraTools
+                // replays. Wall-clock time runs ahead of it when spawning stalls frames.
+                ["clock"] = "game seconds since the first piece",
                 ["startedUtc"] = job.StartUtc,
                 ["piecesPerStep"] = job.PiecesPerStep,
                 ["secondsPerStep"] = job.SecondsPerStep,
