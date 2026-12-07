@@ -25,6 +25,7 @@ namespace ValheimCreative
             CreativeCommandZoneGuard.Initialize();
             CreativeInventoryGate.RegisterRoutedRpcHandler();
             CreativeSiegePortalRpc.RegisterRoutedRpcHandler();
+            CreativeBuildAnimationRpc.RegisterRoutedRpcHandler();
             CreativeConsoleCommands.Register();
 
             _harmony.PatchAll(Assembly.GetExecutingAssembly());
@@ -35,6 +36,7 @@ namespace ValheimCreative
         {
             CreativeInventoryGate.Update();
             CreativeSiegePortalRpc.RegisterRoutedRpcHandler();
+            CreativeBuildAnimationRpc.RegisterRoutedRpcHandler();
             if (ModConfig.EnableCreativeEnvironmentHotReload.Value &&
                 CreativeEnvironmentPolicy.Update())
             {

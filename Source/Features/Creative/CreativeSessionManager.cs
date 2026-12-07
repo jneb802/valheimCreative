@@ -952,9 +952,9 @@ namespace ValheimCreative.Features.Creative
                 return CreativeBuildAnimator.Stop();
             }
 
-            if (!TryParseBuildArguments(args, out int piecesPerStep, out float secondsPerStep, out bool planOrder, out float pauseSeconds))
+            if (!TryParseBuildArguments(args, out int piecesPerStep, out float secondsPerStep, out bool planOrder, out float pauseSeconds, out float front, out bool builder))
             {
-                return Lines("Usage: !creative build <blueprintName> [piecesPerStep] [secondsPerStep] [order=plan|height] [pause=<seconds>], or !creative build stop.");
+                return Lines("Usage: !creative build <blueprintName> [piecesPerStep] [secondsPerStep] [order=plan|height] [pause=<seconds>] [front=<compass degrees>] [builder=me], or !creative build stop.");
             }
 
             long playerId = GetPlayerId(playerZdo);
@@ -985,14 +985,14 @@ namespace ValheimCreative.Features.Creative
             }
 
             BuildPlan? plan = null;
-            if (planOrder && !CreativeBuildPlanner.TryCreatePlan(args[0], out plan, out error))
+            if (planOrder && !CreativeBuildPlanner.TryCreatePlan(args[0], front, out plan, out error))
             {
                 return Lines(error);
             }
 
             List<string> lines = (plan != null
-                ? CreativeBuildAnimator.Start(load, plan, piecesPerStep, secondsPerStep, pauseSeconds)
-                : CreativeBuildAnimator.Start(load, piecesPerStep, secondsPerStep)).ToList();
+                ? CreativeBuildAnimator.Start(load, plan, piecesPerStep, secondsPerStep, pauseSeconds, builder ? session.PeerId : null)
+                : CreativeBuildAnimator.Start(load, piecesPerStep, secondsPerStep, builder ? session.PeerId : null)).ToList();
             if (load.MissingPrefabs.Count > 0)
             {
                 lines.Add($"Missing prefabs: {string.Join(", ", load.MissingPrefabs.Take(8))}{(load.MissingPrefabs.Count > 8 ? "..." : "")}.");
@@ -1001,12 +1001,20 @@ namespace ValheimCreative.Features.Creative
             return lines;
         }
 
-        private static bool TryParseBuildArguments(string[] args, out int piecesPerStep, out float secondsPerStep, out bool planOrder, out float pauseSeconds)
+        /// <summary>
+        /// Reads [piecesPerStep] [secondsPerStep] and the options order=plan|height, pause=&lt;seconds&gt;,
+        /// front=&lt;compass degrees&gt; (the viewer's side, for the plan order) and builder=me (the player plays the
+        /// hammer build animation toward each step).
+        /// </summary>
+        private static bool TryParseBuildArguments(
+            string[] args, out int piecesPerStep, out float secondsPerStep, out bool planOrder, out float pauseSeconds, out float front, out bool builder)
         {
             piecesPerStep = CreativeBuildAnimator.DefaultPiecesPerStep;
             secondsPerStep = CreativeBuildAnimator.DefaultSecondsPerStep;
             planOrder = false;
             pauseSeconds = 0f;
+            front = CreativeBuildPlanner.DefaultFront;
+            builder = false;
             int positional = 0;
             foreach (string arg in args.Skip(1))
             {
@@ -1030,6 +1038,17 @@ namespace ValheimCreative.Features.Creative
                 if (key == "order" && (value == "plan" || value == "height"))
                 {
                     planOrder = value == "plan";
+                }
+                else if (key == "builder" && value == "me")
+                {
+                    builder = true;
+                }
+                else if (key == "front")
+                {
+                    if (!CreativeBuildPlanner.TryParseFront(arg, out front))
+                    {
+                        return false;
+                    }
                 }
                 else if (key != "pause" || !float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out pauseSeconds) || pauseSeconds < 0f)
                 {
