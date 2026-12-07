@@ -149,31 +149,35 @@ namespace ValheimCreative.Features.Creative
             List<BuildPlanStage> stages = new();
             List<PlanPiece> unsupported = new();
             bool[] ready = new bool[pieces.Count];
-            foreach ((BuildStageKind kind, int storey) in StageSequence(storeys.Count))
+            // A piece whose supporter comes in a later stage waits for it: it is placed in the first stage
+            // after its supporter (a beam on a gable wall goes up with the walls). Only the last stage
+            // places pieces that never get a supporter; those are reported as unsupported.
+            List<(BuildStageKind Kind, int Storey)> sequence = StageSequence(storeys.Count)
+                .Where(stage => pieces.Any(piece => piece.Kind == stage.Kind && piece.Storey == stage.Storey))
+                .ToList();
+            List<int> deferred = new();
+            for (int s = 0; s < sequence.Count; s++)
             {
+                (BuildStageKind kind, int storey) = sequence[s];
                 List<int> members = Enumerable.Range(0, pieces.Count)
                     .Where(i => pieces[i].Kind == kind && pieces[i].Storey == storey)
+                    .Concat(deferred)
                     .ToList();
-                if (members.Count == 0)
+                List<int> grown = Grow(pieces, members, kind, ready, s == sequence.Count - 1, unsupported, out deferred);
+                if (grown.Count == 0)
                 {
                     continue;
                 }
 
                 int first = order.Count;
-                Vector3 centreSum = Vector3.zero;
-                foreach (int i in Grow(pieces, members, kind, ready, unsupported))
-                {
-                    order.Add(i);
-                    centreSum += pieces[i].Centre;
-                }
-
+                order.AddRange(grown);
                 stages.Add(new BuildPlanStage(
                     StageName(kind, storey, storeys.Count),
                     kind,
                     storey,
                     first,
                     order.Count - 1,
-                    centreSum / members.Count));
+                    grown.Aggregate(Vector3.zero, (sum, i) => sum + pieces[i].Centre) / grown.Count));
             }
 
             string planPath = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + ".plan.json");
@@ -387,38 +391,43 @@ namespace ValheimCreative.Features.Creative
             return parts.Any(part => name.Contains(part));
         }
 
-        /// <summary>Storey levels are floor heights that many floor pieces share. The lowest level is the ground storey.</summary>
+        /// <summary>
+        /// Storey levels are floor heights where the floor pieces cover at least a quarter of the area of the
+        /// largest floor level. The lowest level is the ground storey.
+        /// </summary>
         private static List<float> FindStoreys(List<PlanPiece> pieces, float groundY)
         {
-            List<float> tops = pieces
+            List<PlanPiece> floors = pieces
                 .Where(piece => piece.Kind == BuildStageKind.Floor)
-                .Select(piece => piece.Max.y)
-                .OrderBy(y => y)
+                .OrderBy(piece => piece.Max.y)
                 .ToList();
-            int minimum = Math.Max(3, tops.Count / 12);
-            List<float> levels = new();
-            int start = 0;
-            for (int i = 1; i <= tops.Count; i++)
+            List<List<PlanPiece>> clusters = new();
+            foreach (PlanPiece floor in floors)
             {
-                if (i < tops.Count && tops[i] - tops[i - 1] <= StoreyGap)
+                if (clusters.Count == 0 || floor.Max.y - clusters[clusters.Count - 1].Last().Max.y > StoreyGap)
                 {
-                    continue;
+                    clusters.Add(new List<PlanPiece>());
                 }
 
-                if (i - start >= minimum)
-                {
-                    levels.Add(tops.Skip(start).Take(i - start).Average());
-                }
-
-                start = i;
+                clusters[clusters.Count - 1].Add(floor);
             }
 
+            float largest = clusters.Count == 0 ? 0f : clusters.Max(Area);
+            List<float> levels = clusters
+                .Where(cluster => Area(cluster) >= largest * 0.25f)
+                .Select(cluster => cluster.Average(piece => piece.Max.y))
+                .ToList();
             if (levels.Count == 0)
             {
                 levels.Add(groundY);
             }
 
             return levels;
+        }
+
+        private static float Area(List<PlanPiece> floors)
+        {
+            return floors.Sum(piece => (piece.Max.x - piece.Min.x) * (piece.Max.z - piece.Min.z));
         }
 
         private static void AssignStoreys(List<PlanPiece> pieces, List<float> storeys)
@@ -565,16 +574,20 @@ namespace ValheimCreative.Features.Creative
         /// Orders one stage like a person working along it: start at the corner nearest the minimum X and Z,
         /// then always take the supported piece nearest the last placed piece. Height changes cost more than
         /// moving along, so a stage finishes a course before it climbs (roofs go eaves to ridge).
+        /// Pieces with no supporter yet are returned in <paramref name="deferred"/>, except in the last stage.
         /// </summary>
-        private static IEnumerable<int> Grow(
+        private static List<int> Grow(
             List<PlanPiece> pieces,
             List<int> members,
             BuildStageKind kind,
             bool[] ready,
-            List<PlanPiece> unsupported)
+            bool lastStage,
+            List<PlanPiece> unsupported,
+            out List<int> deferred)
         {
             float climbCost = kind == BuildStageKind.Roof ? 4f : 2f;
             HashSet<int> remaining = new(members);
+            List<int> grown = new(members.Count);
             Vector3? cursor = null;
             while (remaining.Count > 0)
             {
@@ -590,7 +603,7 @@ namespace ValheimCreative.Features.Creative
                         : piece.Centre.x + piece.Centre.z + climbCost * piece.Min.y;
                     if (!supported)
                     {
-                        // Only taken when no supported piece is left: lowest first.
+                        // Only taken in the last stage, when no supported piece is left: lowest first.
                         score = 100000f + piece.Min.y * 100f + score * 0.01f;
                     }
 
@@ -600,6 +613,11 @@ namespace ValheimCreative.Features.Creative
                         bestScore = score;
                         bestSupported = supported;
                     }
+                }
+
+                if (!bestSupported && !lastStage)
+                {
+                    break;
                 }
 
                 PlanPiece chosen = pieces[best];
@@ -615,8 +633,11 @@ namespace ValheimCreative.Features.Creative
                 }
 
                 cursor = chosen.Centre;
-                yield return best;
+                grown.Add(best);
             }
+
+            deferred = remaining.ToList();
+            return grown;
         }
 
         private static float HorizontalDistance(Vector3 a, Vector3 b)
