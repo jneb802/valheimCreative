@@ -98,8 +98,9 @@ namespace ValheimCreative.Features.Creative
                 : ZNet.instance.GetPlayerList().Find(player => player.m_characterID == creator.m_uid).m_userInfo.m_id;
             HashSet<string> missing = new(StringComparer.Ordinal);
             List<BlueprintPlacement> placements = new(blueprint.Pieces.Count);
-            foreach (BlueprintPieceEntry piece in blueprint.Pieces)
+            for (int index = 0; index < blueprint.Pieces.Count; index++)
             {
+                BlueprintPieceEntry piece = blueprint.Pieces[index];
                 GameObject? prefab = ZNetScene.instance.GetPrefab(piece.PrefabName);
                 ZNetView? nview = prefab != null ? prefab.GetComponent<ZNetView>() : null;
                 if (prefab == null || nview == null)
@@ -109,6 +110,7 @@ namespace ValheimCreative.Features.Creative
                 }
 
                 placements.Add(new BlueprintPlacement(
+                    index,
                     prefab,
                     origin + loadOffset + zoneRotation * (piece.LocalPosition - loadAnchor),
                     zoneRotation * piece.LocalRotation,
@@ -212,7 +214,7 @@ namespace ValheimCreative.Features.Creative
             return origin;
         }
 
-        private static Vector3 GetLoadAnchor(BlueprintFile blueprint)
+        internal static Vector3 GetLoadAnchor(BlueprintFile blueprint)
         {
             if (blueprint.Pieces.Count == 0)
             {

@@ -240,10 +240,39 @@ namespace ValheimCreative.Features.Creative
                 CreativeCommand.Load => CreativeSessionManager.LoadBlueprint(playerZdo, commandArgument),
                 CreativeCommand.Build => CreativeSessionManager.BuildBlueprint(playerZdo, commandArgument),
                 CreativeCommand.Cost => CreativeBlueprintCost.Report(commandArgument),
+                CreativeCommand.Plan => CreativeBuildPlanner.Report(commandArgument),
                 CreativeCommand.Save => CreativeSessionManager.SaveBlueprint(playerZdo, commandArgument),
                 _ => Array.Empty<string>()
             };
         }
+
+        private static readonly (string Suffix, CreativeCommand Command)[] ExactCommands =
+        {
+            ("status", CreativeCommand.Status),
+            ("invite", CreativeCommand.Invite),
+            ("tools", CreativeCommand.Tools),
+            ("reset", CreativeCommand.Reset),
+            ("biome", CreativeCommand.Biome),
+            ("terrain", CreativeCommand.Terrain),
+            ("poi", CreativeCommand.Poi),
+            ("size", CreativeCommand.Size)
+        };
+
+        // Commands that need an argument after the word.
+        private static readonly (string Word, CreativeCommand Command)[] ArgumentCommands =
+        {
+            ("biome", CreativeCommand.Biome),
+            ("terrain", CreativeCommand.Terrain),
+            ("poi", CreativeCommand.Poi),
+            ("size", CreativeCommand.Size),
+            ("offset", CreativeCommand.Offset),
+            ("load", CreativeCommand.Load),
+            ("build", CreativeCommand.Build),
+            ("cost", CreativeCommand.Cost),
+            ("plan", CreativeCommand.Plan),
+            ("save", CreativeCommand.Save),
+            ("join", CreativeCommand.Join)
+        };
 
         private static bool TryParseCommand(string text, out CreativeCommand command, out string commandArgument)
         {
@@ -251,7 +280,6 @@ namespace ValheimCreative.Features.Creative
             commandArgument = string.Empty;
             string trimmed = text.Trim();
             string creative = ModConfig.CreativeCommand.Value.Trim();
-            string ret = ModConfig.ReturnCommand.Value.Trim();
 
             if (trimmed.Equals(creative, StringComparison.OrdinalIgnoreCase))
             {
@@ -259,197 +287,36 @@ namespace ValheimCreative.Features.Creative
                 return true;
             }
 
-            if (trimmed.Equals(ret, StringComparison.OrdinalIgnoreCase))
+            if (trimmed.Equals(ModConfig.ReturnCommand.Value.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 command = CreativeCommand.Return;
                 return true;
             }
 
-            if (trimmed.Equals(creative + " status", StringComparison.OrdinalIgnoreCase))
+            foreach ((string suffix, CreativeCommand exact) in ExactCommands)
             {
-                command = CreativeCommand.Status;
-                return true;
+                if (trimmed.Equals(creative + " " + suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    command = exact;
+                    return true;
+                }
             }
 
-            if (trimmed.Equals(creative + " invite", StringComparison.OrdinalIgnoreCase))
+            foreach ((string word, CreativeCommand withArgument) in ArgumentCommands)
             {
-                command = CreativeCommand.Invite;
-                return true;
-            }
+                string prefix = creative + " " + word + " ";
+                if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
-            if (trimmed.Equals(creative + " tools", StringComparison.OrdinalIgnoreCase))
-            {
-                command = CreativeCommand.Tools;
-                return true;
-            }
-
-            if (trimmed.Equals(creative + " reset", StringComparison.OrdinalIgnoreCase))
-            {
-                command = CreativeCommand.Reset;
-                return true;
-            }
-
-            if (trimmed.Equals(creative + " biome", StringComparison.OrdinalIgnoreCase))
-            {
-                command = CreativeCommand.Biome;
-                return true;
-            }
-
-            if (trimmed.Equals(creative + " terrain", StringComparison.OrdinalIgnoreCase))
-            {
-                command = CreativeCommand.Terrain;
-                return true;
-            }
-
-            if (trimmed.Equals(creative + " poi", StringComparison.OrdinalIgnoreCase))
-            {
-                command = CreativeCommand.Poi;
-                return true;
-            }
-
-            if (trimmed.Equals(creative + " size", StringComparison.OrdinalIgnoreCase))
-            {
-                command = CreativeCommand.Size;
-                return true;
-            }
-
-            string biomePrefix = creative + " biome ";
-            if (trimmed.StartsWith(biomePrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(biomePrefix.Length).Trim();
+                commandArgument = trimmed.Substring(prefix.Length).Trim();
                 if (commandArgument.Length == 0)
                 {
-                    command = CreativeCommand.None;
                     return false;
                 }
 
-                command = CreativeCommand.Biome;
-                return true;
-            }
-
-            string terrainPrefix = creative + " terrain ";
-            if (trimmed.StartsWith(terrainPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(terrainPrefix.Length).Trim();
-                if (commandArgument.Length == 0)
-                {
-                    command = CreativeCommand.None;
-                    return false;
-                }
-
-                command = CreativeCommand.Terrain;
-                return true;
-            }
-
-            string poiPrefix = creative + " poi ";
-            if (trimmed.StartsWith(poiPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(poiPrefix.Length).Trim();
-                if (commandArgument.Length == 0)
-                {
-                    command = CreativeCommand.None;
-                    return false;
-                }
-
-                command = CreativeCommand.Poi;
-                return true;
-            }
-
-            string sizePrefix = creative + " size ";
-            if (trimmed.StartsWith(sizePrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(sizePrefix.Length).Trim();
-                if (commandArgument.Length == 0)
-                {
-                    command = CreativeCommand.None;
-                    return false;
-                }
-
-                command = CreativeCommand.Size;
-                return true;
-            }
-
-            string offsetPrefix = creative + " offset ";
-            if (trimmed.StartsWith(offsetPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(offsetPrefix.Length).Trim();
-                if (commandArgument.Length == 0)
-                {
-                    command = CreativeCommand.None;
-                    return false;
-                }
-
-                command = CreativeCommand.Offset;
-                return true;
-            }
-
-            string loadPrefix = creative + " load ";
-            if (trimmed.StartsWith(loadPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(loadPrefix.Length).Trim();
-                if (commandArgument.Length == 0)
-                {
-                    command = CreativeCommand.None;
-                    return false;
-                }
-
-                command = CreativeCommand.Load;
-                return true;
-            }
-
-            string buildPrefix = creative + " build ";
-            if (trimmed.StartsWith(buildPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(buildPrefix.Length).Trim();
-                if (commandArgument.Length == 0)
-                {
-                    command = CreativeCommand.None;
-                    return false;
-                }
-
-                command = CreativeCommand.Build;
-                return true;
-            }
-
-            string costPrefix = creative + " cost ";
-            if (trimmed.StartsWith(costPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(costPrefix.Length).Trim();
-                if (commandArgument.Length == 0)
-                {
-                    command = CreativeCommand.None;
-                    return false;
-                }
-
-                command = CreativeCommand.Cost;
-                return true;
-            }
-
-            string savePrefix = creative + " save ";
-            if (trimmed.StartsWith(savePrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(savePrefix.Length).Trim();
-                if (commandArgument.Length == 0)
-                {
-                    command = CreativeCommand.None;
-                    return false;
-                }
-
-                command = CreativeCommand.Save;
-                return true;
-            }
-
-            string joinPrefix = creative + " join ";
-            if (trimmed.StartsWith(joinPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                commandArgument = trimmed.Substring(joinPrefix.Length).Trim();
-                if (commandArgument.Length == 0)
-                {
-                    command = CreativeCommand.None;
-                    return false;
-                }
-
-                command = CreativeCommand.Join;
+                command = withArgument;
                 return true;
             }
 
