@@ -1921,7 +1921,7 @@ namespace ValheimCreative.Features.Creative
         {
             error = string.Empty;
             float cooldownSeconds = Mathf.Max(0f, ModConfig.CreativeRegenerateCooldownSeconds.Value);
-            if (cooldownSeconds <= 0f)
+            if (cooldownSeconds <= 0f || IsLocalSinglePlayerWorld())
             {
                 return true;
             }
@@ -1938,6 +1938,12 @@ namespace ValheimCreative.Features.Creative
             }
 
             return true;
+        }
+
+        // The cooldown protects other players on a shared server. A local world has no other players.
+        private static bool IsLocalSinglePlayerWorld()
+        {
+            return ZNet.instance != null && ZNet.IsSinglePlayer && !ZNet.instance.IsDedicated();
         }
 
         private static void RecordRegenerateCooldown(long ownerPlayerId)

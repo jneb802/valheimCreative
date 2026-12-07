@@ -26,34 +26,34 @@ namespace ValheimCreative.Features.Creative
             Player player = Player.m_localPlayer;
             if (player.m_nview == null || !player.m_nview.IsValid())
             {
-                __instance.AddString("[Creative] Your character is still loading.");
+                ReplyLocal(__instance, "Your character is still loading.");
                 return false;
             }
 
             if ((command == CreativeCommand.Enter || command == CreativeCommand.Join) &&
                 !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("warpalicious.valheimCreativeClient"))
             {
-                __instance.AddString("[Creative] Install the Creative terrain client before entering an off-map zone.");
+                ReplyLocal(__instance, "Install the Creative terrain client before entering an off-map zone.");
                 return false;
             }
 
             if ((command == CreativeCommand.Enter || command == CreativeCommand.Return || command == CreativeCommand.Join) &&
                 (player.IsTeleporting() || player.m_teleportCooldown < 2f))
             {
-                __instance.AddString("[Creative] Wait a moment before teleporting.");
+                ReplyLocal(__instance, "Wait a moment before teleporting.");
                 return false;
             }
 
             if (CreativeInventoryGate.RequiresEmptyInventory(command) &&
                 !CreativeInventoryGate.CheckLocalInventory(player, out string message))
             {
-                __instance.AddString("[Creative] " + message);
+                ReplyLocal(__instance, message);
                 return false;
             }
 
             foreach (string line in ExecuteCommand(ZNet.GetUID(), player.m_nview.GetZDO(), player.GetPlayerName(), command, argument))
             {
-                __instance.AddString("[Creative] " + line);
+                ReplyLocal(__instance, line);
             }
             return false;
         }
@@ -329,8 +329,21 @@ namespace ValheimCreative.Features.Creative
             return owner == rpcData.m_senderPeerID;
         }
 
+        private static void ReplyLocal(Chat chat, string line)
+        {
+            LogReply(ZNet.GetUID(), line);
+            chat.AddString("[Creative] " + line);
+        }
+
+        // Agents drive the game through the console and cannot read chat, so each reply also goes to the log.
+        private static void LogReply(long peerId, string line)
+        {
+            ValheimCreativePlugin.ModLogger.LogInfo($"[creative reply] peer={peerId} {line}");
+        }
+
         internal static void SendPrivateLine(long targetPeerId, Vector3 position, UserInfo requester, string line)
         {
+            LogReply(targetPeerId, line);
             ZRoutedRpc.instance?.InvokeRoutedRPC(
                 targetPeerId,
                 "ChatMessage",
