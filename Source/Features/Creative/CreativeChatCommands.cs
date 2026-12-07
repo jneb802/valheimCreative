@@ -464,6 +464,7 @@ namespace ValheimCreative.Features.Creative
 
         internal static void SendPrivateLine(long targetPeerId, Vector3 position, UserInfo requester, string line)
         {
+            ValheimCreativePlugin.ModLogger.LogInfo($"[creative reply] peer={targetPeerId} {line}");
             ZRoutedRpc.instance?.InvokeRoutedRPC(
                 targetPeerId,
                 "ChatMessage",
