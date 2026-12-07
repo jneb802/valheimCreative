@@ -75,6 +75,7 @@ namespace ValheimCreative.Features.Creative
     {
         private const float GroundTolerance = 0.3f;
         private const float StoreyGap = 0.6f;
+        private const float StoreyBin = 0.2f;
         private const float TouchTolerance = 0.1f;
         private const float SnapTolerance = 0.12f;
         private const float FootprintMargin = 1f;
@@ -393,30 +394,36 @@ namespace ValheimCreative.Features.Creative
 
         /// <summary>
         /// Storey levels are floor heights where the floor pieces cover at least a quarter of the area of the
-        /// largest floor level. The lowest level is the ground storey.
+        /// largest floor level. Floors are grouped in height bins, so a staircase of floor tiles does not join
+        /// two levels. The lowest level is the ground storey.
         /// </summary>
         private static List<float> FindStoreys(List<PlanPiece> pieces, float groundY)
         {
-            List<PlanPiece> floors = pieces
+            List<List<PlanPiece>> bins = pieces
                 .Where(piece => piece.Kind == BuildStageKind.Floor)
-                .OrderBy(piece => piece.Max.y)
+                .GroupBy(piece => Mathf.RoundToInt(piece.Max.y / StoreyBin))
+                .OrderBy(bin => bin.Key)
+                .Select(bin => bin.ToList())
                 .ToList();
-            List<List<PlanPiece>> clusters = new();
-            foreach (PlanPiece floor in floors)
+            float largest = bins.Count == 0 ? 0f : bins.Max(Area);
+            List<float> levels = new();
+            List<float> weights = new();
+            foreach (List<PlanPiece> bin in bins.Where(bin => Area(bin) >= largest * 0.25f))
             {
-                if (clusters.Count == 0 || floor.Max.y - clusters[clusters.Count - 1].Last().Max.y > StoreyGap)
+                float level = bin.Average(piece => piece.Max.y);
+                float area = Area(bin);
+                if (levels.Count > 0 && level - levels[levels.Count - 1] <= StoreyGap)
                 {
-                    clusters.Add(new List<PlanPiece>());
+                    int last = levels.Count - 1;
+                    levels[last] = (levels[last] * weights[last] + level * area) / (weights[last] + area);
+                    weights[last] += area;
+                    continue;
                 }
 
-                clusters[clusters.Count - 1].Add(floor);
+                levels.Add(level);
+                weights.Add(area);
             }
 
-            float largest = clusters.Count == 0 ? 0f : clusters.Max(Area);
-            List<float> levels = clusters
-                .Where(cluster => Area(cluster) >= largest * 0.25f)
-                .Select(cluster => cluster.Average(piece => piece.Max.y))
-                .ToList();
             if (levels.Count == 0)
             {
                 levels.Add(groundY);
@@ -447,6 +454,12 @@ namespace ValheimCreative.Features.Creative
                 {
                     piece.Storey = 0;
                     continue;
+                }
+
+                // A floor tile between storey levels is a step or a landing.
+                if (piece.Kind == BuildStageKind.Floor && storeys.All(level => Mathf.Abs(piece.Max.y - level) > GroundTolerance))
+                {
+                    piece.Kind = BuildStageKind.Openings;
                 }
 
                 float reference = piece.Kind == BuildStageKind.Floor ? piece.Max.y : piece.Min.y;
