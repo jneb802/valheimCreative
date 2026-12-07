@@ -22,20 +22,20 @@ namespace ValheimCreative.Features.Creative
 
         internal static bool IsRunning => _job != null;
 
-        internal static IEnumerable<string> Start(BlueprintLoad load, int piecesPerStep, float secondsPerStep)
+        internal static IEnumerable<string> Start(BlueprintLoad load, int piecesPerStep, float secondsPerStep, long? builderPeer)
         {
             List<BlueprintPlacement> order = load.Placements
                 .OrderBy(placement => Mathf.Floor((placement.Position.y - load.Origin.y) / HeightBand))
                 .ThenBy(placement => HorizontalDistance(placement.Position, load.Origin))
                 .ToList();
-            return Start(new BuildJob(load, order, null, piecesPerStep, secondsPerStep, 0f));
+            return Start(new BuildJob(load, order, null, piecesPerStep, secondsPerStep, 0f, builderPeer));
         }
 
-        internal static IEnumerable<string> Start(BlueprintLoad load, BuildPlan plan, int piecesPerStep, float secondsPerStep, float pauseSeconds)
+        internal static IEnumerable<string> Start(BlueprintLoad load, BuildPlan plan, int piecesPerStep, float secondsPerStep, float pauseSeconds, long? builderPeer)
         {
             Dictionary<int, BlueprintPlacement> byIndex = load.Placements.ToDictionary(placement => placement.Index);
             List<BlueprintPlacement> order = plan.Order.Select(index => byIndex[index]).ToList();
-            return Start(new BuildJob(load, order, plan, piecesPerStep, secondsPerStep, pauseSeconds));
+            return Start(new BuildJob(load, order, plan, piecesPerStep, secondsPerStep, pauseSeconds, builderPeer));
         }
 
         private static IEnumerable<string> Start(BuildJob job)
@@ -53,6 +53,7 @@ namespace ValheimCreative.Features.Creative
             ValheimCreativePlugin.ModLogger.LogInfo(
                 $"Build animation started: {job.Load.BlueprintName} in {job.Load.SlotId}, {job.Order.Count} piece(s), order {(job.Plan == null ? "height" : "plan")}, " +
                 $"{job.PiecesPerStep} per step, {Format(job.SecondsPerStep)} s per step, {Format(job.PauseSeconds)} s pause, {steps} step(s), " +
+                $"builder {(job.BuilderPeer.HasValue ? "peer " + job.BuilderPeer.Value : "none")}, " +
                 $"missing {job.Load.MissingPrefabs.Count} prefab(s), at {Utc()}.");
             return Lines($"Building {job.Load.BlueprintName}: {job.Order.Count} piece(s) in {steps} step(s), about {seconds.ToString("0", CultureInfo.InvariantCulture)} s.");
         }
@@ -104,6 +105,11 @@ namespace ValheimCreative.Features.Creative
             }
 
             job.StepCount++;
+            if (job.BuilderPeer.HasValue)
+            {
+                CreativeBuildAnimationRpc.Send(job.BuilderPeer.Value, centre / (end - first));
+            }
+
             ValheimCreativePlugin.ModLogger.LogInfo(
                 $"Build step {job.StepCount}: pieces {first}-{end - 1}{(stage != null ? ", stage " + stage.Name : "")}, " +
                 $"centre {CreativeBuildPlanner.Format(centre / (end - first))}, at {Format(Time.time - job.StartTime)} s.");
@@ -194,8 +200,10 @@ namespace ValheimCreative.Features.Creative
 
         private sealed class BuildJob
         {
-            internal BuildJob(BlueprintLoad load, List<BlueprintPlacement> order, BuildPlan? plan, int piecesPerStep, float secondsPerStep, float pauseSeconds)
+            internal BuildJob(
+                BlueprintLoad load, List<BlueprintPlacement> order, BuildPlan? plan, int piecesPerStep, float secondsPerStep, float pauseSeconds, long? builderPeer)
             {
+                BuilderPeer = builderPeer;
                 Load = load;
                 Order = order;
                 Plan = plan;
@@ -210,6 +218,9 @@ namespace ValheimCreative.Features.Creative
             internal BlueprintLoad Load { get; }
             internal List<BlueprintPlacement> Order { get; }
             internal BuildPlan? Plan { get; }
+
+            /// <summary>The peer whose player plays the hammer build animation at each step, or null.</summary>
+            internal long? BuilderPeer { get; }
             internal int PiecesPerStep { get; }
             internal float SecondsPerStep { get; }
             internal float PauseSeconds { get; }

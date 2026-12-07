@@ -24,13 +24,14 @@ namespace ValheimCreative.Features.Creative
 
     internal sealed class BuildPlanStage
     {
-        internal BuildPlanStage(string name, BuildStageKind kind, int storey, int first, int last, Vector3 centre)
+        internal BuildPlanStage(string name, BuildStageKind kind, int storey, int first, int last, int units, Vector3 centre)
         {
             Name = name;
             Kind = kind;
             Storey = storey;
             First = first;
             Last = last;
+            Units = units;
             Centre = centre;
         }
 
@@ -39,6 +40,10 @@ namespace ValheimCreative.Features.Creative
         internal int Storey { get; }
         internal int First { get; }
         internal int Last { get; }
+
+        /// <summary>How many repeats of one pattern unit the stage has (1 when it has no repeated pattern).</summary>
+        internal int Units { get; }
+
         internal Vector3 Centre { get; }
     }
 
@@ -79,12 +84,28 @@ namespace ValheimCreative.Features.Creative
         private const float TouchTolerance = 0.1f;
         private const float SnapTolerance = 0.12f;
         private const float FootprintMargin = 1f;
+        private const float UnitWeight = 10000f;
+        private const float UnsupportedWeight = 10000000f;
+        private const float PatternTolerance = 0.35f;
+        private const float PatternMatch = 0.9f;
+        private const float BoundaryDegrees = 7f;
+        private const float CoreRadius = 0.5f;
 
         private static readonly Dictionary<string, PrefabShape> Shapes = new(StringComparer.Ordinal);
 
-        internal static IEnumerable<string> Report(string fileName)
+        /// <summary>The compass bearing (0 north, 90 east) of the side the viewer stands on when no front is given.</summary>
+        internal const float DefaultFront = 180f;
+
+        internal static IEnumerable<string> Report(string argument)
         {
-            if (!TryCreatePlan(fileName, out BuildPlan? plan, out string error))
+            string[] args = argument.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            float front = DefaultFront;
+            if (args.Length == 0 || args.Skip(1).Any(arg => !TryParseFront(arg, out front)))
+            {
+                return new[] { "Usage: !creative plan <blueprintName> [front=<compass degrees>]." };
+            }
+
+            if (!TryCreatePlan(args[0], front, out BuildPlan? plan, out string error))
             {
                 return new[] { error };
             }
@@ -97,8 +118,20 @@ namespace ValheimCreative.Features.Creative
             };
         }
 
-        /// <summary>Computes the plan of a blueprint and writes it as <c>name.plan.json</c> next to the blueprint.</summary>
-        internal static bool TryCreatePlan(string fileName, out BuildPlan? plan, out string error)
+        /// <summary>Reads <c>front=&lt;compass degrees&gt;</c>: the side of the build the viewer stands on.</summary>
+        internal static bool TryParseFront(string arg, out float front)
+        {
+            front = DefaultFront;
+            return arg.StartsWith("front=", StringComparison.OrdinalIgnoreCase) &&
+                float.TryParse(arg.Substring(6), NumberStyles.Float, CultureInfo.InvariantCulture, out front);
+        }
+
+        /// <summary>
+        /// Computes the plan of a blueprint and writes it as <c>name.plan.json</c> next to the blueprint.
+        /// <paramref name="front"/> is the compass bearing of the viewer's side: each stage builds from the back to the
+        /// front, so pieces already placed do not hide the next ones.
+        /// </summary>
+        internal static bool TryCreatePlan(string fileName, float front, out BuildPlan? plan, out string error)
         {
             plan = null;
             if (ZNetScene.instance == null)
@@ -157,6 +190,8 @@ namespace ValheimCreative.Features.Creative
                 .Where(stage => pieces.Any(piece => piece.Kind == stage.Kind && piece.Storey == stage.Storey))
                 .ToList();
             List<int> deferred = new();
+            Vector2 toFront = Compass(front);
+            int[] unit = new int[pieces.Count];
             for (int s = 0; s < sequence.Count; s++)
             {
                 (BuildStageKind kind, int storey) = sequence[s];
@@ -164,7 +199,8 @@ namespace ValheimCreative.Features.Creative
                     .Where(i => pieces[i].Kind == kind && pieces[i].Storey == storey)
                     .Concat(deferred)
                     .ToList();
-                List<int> grown = Grow(pieces, members, kind, ready, s == sequence.Count - 1, unsupported, out deferred);
+                int units = AssignUnits(pieces, members, toFront, unit);
+                List<int> grown = Grow(pieces, members, kind, ready, s == sequence.Count - 1, unsupported, toFront, unit, out deferred);
                 if (grown.Count == 0)
                 {
                     continue;
@@ -178,6 +214,7 @@ namespace ValheimCreative.Features.Creative
                     storey,
                     first,
                     order.Count - 1,
+                    units,
                     grown.Aggregate(Vector3.zero, (sum, i) => sum + pieces[i].Centre) / grown.Count));
             }
 
@@ -188,6 +225,7 @@ namespace ValheimCreative.Features.Creative
                 ["name"] = blueprint.Name,
                 ["pieces"] = order.Count,
                 ["missingPrefabs"] = new JArray(missing),
+                ["front"] = Round(front),
                 ["groundY"] = Round(groundY),
                 ["storeyLevels"] = new JArray(storeys.Select(Round)),
                 ["stages"] = new JArray(stages.Select((stage, i) => new JObject
@@ -199,6 +237,7 @@ namespace ValheimCreative.Features.Creative
                     ["first"] = stage.First,
                     ["last"] = stage.Last,
                     ["count"] = stage.Last - stage.First + 1,
+                    ["units"] = stage.Units,
                     ["centre"] = Vector(stage.Centre)
                 })),
                 ["unsupported"] = new JObject
@@ -218,6 +257,7 @@ namespace ValheimCreative.Features.Creative
                     ["prefab"] = pieces[i].Prefab.name,
                     ["kind"] = pieces[i].Kind.ToString(),
                     ["storey"] = pieces[i].Storey + 1,
+                    ["unit"] = unit[i],
                     ["min"] = Vector(pieces[i].Min),
                     ["max"] = Vector(pieces[i].Max)
                 }))
@@ -231,7 +271,7 @@ namespace ValheimCreative.Features.Creative
             foreach (BuildPlanStage stage in stages)
             {
                 ValheimCreativePlugin.ModLogger.LogInfo(
-                    $"Build plan stage {stage.Name}: order {stage.First}-{stage.Last} ({stage.Last - stage.First + 1} piece(s)), centre {Format(stage.Centre)}.");
+                    $"Build plan stage {stage.Name}: order {stage.First}-{stage.Last} ({stage.Last - stage.First + 1} piece(s)), {stage.Units} unit(s), centre {Format(stage.Centre)}.");
             }
 
             foreach (PlanPiece piece in unsupported)
@@ -263,24 +303,27 @@ namespace ValheimCreative.Features.Creative
             return (float)Math.Round(value, 2);
         }
 
-        /// <summary>Structure goes up storey by storey; the fit-out follows storey by storey; the outside comes last.</summary>
+        /// <summary>
+        /// Storey by storey: the frame and walls, then the inside of that storey (openings, stations, furniture, decor)
+        /// while it is still open to view, then the floor of the next storey. The roofs follow, and the outside comes last.
+        /// </summary>
         private static IEnumerable<(BuildStageKind Kind, int Storey)> StageSequence(int storeyCount)
         {
             yield return (BuildStageKind.Foundation, 0);
             for (int storey = 0; storey < storeyCount; storey++)
             {
                 yield return (BuildStageKind.Frame, storey);
-                yield return (BuildStageKind.Floor, storey);
                 yield return (BuildStageKind.Walls, storey);
-                yield return (BuildStageKind.Roof, storey);
-            }
-
-            for (int storey = 0; storey < storeyCount; storey++)
-            {
                 yield return (BuildStageKind.Openings, storey);
                 yield return (BuildStageKind.Stations, storey);
                 yield return (BuildStageKind.Furniture, storey);
                 yield return (BuildStageKind.Decor, storey);
+                yield return (BuildStageKind.Floor, storey);
+            }
+
+            for (int storey = 0; storey < storeyCount; storey++)
+            {
+                yield return (BuildStageKind.Roof, storey);
             }
 
             yield return (BuildStageKind.Outside, 0);
@@ -596,6 +639,8 @@ namespace ValheimCreative.Features.Creative
             bool[] ready,
             bool lastStage,
             List<PlanPiece> unsupported,
+            Vector2 toFront,
+            int[] unit,
             out List<int> deferred)
         {
             float climbCost = kind == BuildStageKind.Roof ? 4f : 2f;
@@ -611,13 +656,16 @@ namespace ValheimCreative.Features.Creative
                 {
                     PlanPiece piece = pieces[i];
                     bool supported = piece.TouchesGround || ready[i];
+                    // Start at the back (farthest from the viewer), then grow to the nearest piece. A stage with a
+                    // repeated pattern finishes one unit before the next: the unit rank outweighs any distance.
                     float score = cursor.HasValue
                         ? HorizontalDistance(cursor.Value, piece.Centre) + climbCost * Mathf.Abs(piece.Centre.y - cursor.Value.y)
-                        : piece.Centre.x + piece.Centre.z + climbCost * piece.Min.y;
+                        : Vector2.Dot(new Vector2(piece.Centre.x, piece.Centre.z), toFront) + climbCost * piece.Min.y;
+                    score += UnitWeight * unit[i];
                     if (!supported)
                     {
                         // Only taken in the last stage, when no supported piece is left: lowest first.
-                        score = 100000f + piece.Min.y * 100f + score * 0.01f;
+                        score = UnsupportedWeight + piece.Min.y * 100f + score * 0.01f;
                     }
 
                     if (score < bestScore)
@@ -651,6 +699,101 @@ namespace ValheimCreative.Features.Creative
 
             deferred = remaining.ToList();
             return grown;
+        }
+
+        /// <summary>The unit vector (x east, y north) that points to a compass bearing.</summary>
+        private static Vector2 Compass(float bearing)
+        {
+            float radians = bearing * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
+        }
+
+        /// <summary>
+        /// Finds a repeated pattern in a stage: the largest k (8, 6, 4, 3 or 2) for which turning the stage by 360/k
+        /// degrees about its centre puts at least 90% of its pieces on a piece of the same prefab. The stage is then cut
+        /// into k equal sectors, with the edges placed where they cut the fewest pieces, and each sector is one unit.
+        /// Units are ranked from the back (away from the viewer) to the front; pieces at the centre come first (rank 0).
+        /// Writes the rank of each member to <paramref name="unit"/> and returns k, or 1 when there is no pattern.
+        /// </summary>
+        private static int AssignUnits(List<PlanPiece> pieces, List<int> members, Vector2 toFront, int[] unit)
+        {
+            foreach (int i in members)
+            {
+                unit[i] = 0;
+            }
+
+            if (members.Count < 4)
+            {
+                return 1;
+            }
+
+            Vector2 centre = members.Aggregate(Vector2.zero, (sum, i) => sum + Flat(pieces[i].Centre)) / members.Count;
+            int k = new[] { 8, 6, 4, 3, 2 }.FirstOrDefault(n => members.Count >= 2 * n && Matches(pieces, members, centre, n) >= PatternMatch);
+            if (k == 0)
+            {
+                return 1;
+            }
+
+            float width = 360f / k;
+            List<(int Index, float Bearing)> around = members
+                .Where(i => (Flat(pieces[i].Centre) - centre).magnitude > CoreRadius)
+                .Select(i => (i, Bearing(Flat(pieces[i].Centre) - centre)))
+                .ToList();
+            float offset = 0f;
+            int fewest = int.MaxValue;
+            for (float candidate = 0f; candidate < width; candidate += 1f)
+            {
+                int cut = around.Count(piece =>
+                {
+                    float within = Mathf.Repeat(piece.Bearing - candidate, width);
+                    return Mathf.Min(within, width - within) < BoundaryDegrees;
+                });
+                if (cut < fewest)
+                {
+                    fewest = cut;
+                    offset = candidate;
+                }
+            }
+
+            float back = Bearing(-toFront);
+            List<int> sectorsBackToFront = Enumerable.Range(0, k)
+                .OrderBy(sector => Mathf.Abs(Mathf.DeltaAngle(offset + (sector + 0.5f) * width, back)))
+                .ThenBy(sector => Mathf.DeltaAngle(back, offset + (sector + 0.5f) * width))
+                .ToList();
+            foreach ((int index, float bearing) in around)
+            {
+                int sector = Mathf.FloorToInt(Mathf.Repeat(bearing - offset, 360f) / width) % k;
+                unit[index] = sectorsBackToFront.IndexOf(sector) + 1;
+            }
+
+            return k;
+        }
+
+        private static float Matches(List<PlanPiece> pieces, List<int> members, Vector2 centre, int k)
+        {
+            float angle = 2f * Mathf.PI / k;
+            float cos = Mathf.Cos(angle);
+            float sin = Mathf.Sin(angle);
+            int matched = members.Count(i =>
+            {
+                Vector2 offset = Flat(pieces[i].Centre) - centre;
+                Vector2 turned = centre + new Vector2(offset.x * cos - offset.y * sin, offset.x * sin + offset.y * cos);
+                return members.Any(j => pieces[j].Prefab == pieces[i].Prefab &&
+                    (Flat(pieces[j].Centre) - turned).magnitude < PatternTolerance &&
+                    Mathf.Abs(pieces[j].Centre.y - pieces[i].Centre.y) < PatternTolerance);
+            });
+            return matched / (float)members.Count;
+        }
+
+        private static Vector2 Flat(Vector3 value)
+        {
+            return new Vector2(value.x, value.z);
+        }
+
+        /// <summary>Compass bearing in degrees (0 north, 90 east) of a flat direction (x east, y north).</summary>
+        private static float Bearing(Vector2 direction)
+        {
+            return Mathf.Repeat(Mathf.Atan2(direction.x, direction.y) * Mathf.Rad2Deg, 360f);
         }
 
         private static float HorizontalDistance(Vector3 a, Vector3 b)
