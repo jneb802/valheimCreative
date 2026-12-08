@@ -16,7 +16,11 @@ namespace ValheimCreative.Client
         {
             Log = Logger;
             _harmony.PatchAll(Assembly.GetExecutingAssembly());
+            CreativeExplosion.Register();
         }
+
+        // Every plugin has loaded by the first Start, so cameraTools can be found then.
+        private void Start() => CreativeExplosion.RegisterReplayBuilder();
 
         private void OnDestroy()
         {
