@@ -827,7 +827,10 @@ namespace ValheimCreative.Features.Creative
                     migration.Zone.Radius,
                     migration.Zone.TerrainMode,
                     migration.Zone.TerrainSource,
-                    migration.Zone.PoiName);
+                    migration.Zone.PoiName)
+                {
+                    SeasonArea = migration.Zone.SeasonArea
+                };
             }
 
             ModConfig.CreativeZoneSpacing.Value = normalizedSpacing;
@@ -1885,7 +1888,10 @@ namespace ValheimCreative.Features.Creative
                     zone.Radius,
                     zone.TerrainMode,
                     zone.TerrainSource,
-                    zone.PoiName);
+                    zone.PoiName)
+                {
+                    SeasonArea = zone.SeasonArea
+                };
             }
 
             foreach (CreativeSession session in SessionsByPlayerId.Values.ToList())
