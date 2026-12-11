@@ -85,7 +85,11 @@ namespace ValheimCreative.Client
         [HarmonyPatch(typeof(ZNet), "OnDestroy")]
         private static class NetworkStopped
         {
-            private static void Postfix() => CreativeBiomeOverride.ClearAll();
+            private static void Postfix()
+            {
+                CreativeBiomeOverride.ClearAll();
+                Features.Creative.CreativeSourceWorlds.Clear();
+            }
         }
 
         // A creative zone is a build sandbox: a blueprint made where structural support was off

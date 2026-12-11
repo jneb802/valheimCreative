@@ -187,6 +187,7 @@ namespace ValheimCreative.Features.Creative
                    command == CreativeCommand.Load ||
                    command == CreativeCommand.Build ||
                    command == CreativeCommand.Save ||
+                   command == CreativeCommand.Season ||
                    command == CreativeCommand.Poi
                 ? SlowCommandDedupeSeconds
                 : DefaultCommandDedupeSeconds;
@@ -196,6 +197,7 @@ namespace ValheimCreative.Features.Creative
         {
             return command == CreativeCommand.Size ||
                    command == CreativeCommand.Offset ||
+                   command == CreativeCommand.Season ||
                    command == CreativeCommand.Poi;
         }
 
@@ -242,6 +244,7 @@ namespace ValheimCreative.Features.Creative
                 CreativeCommand.Cost => CreativeBlueprintCost.Report(commandArgument),
                 CreativeCommand.Plan => CreativeBuildPlanner.Report(commandArgument),
                 CreativeCommand.Save => CreativeSessionManager.SaveBlueprint(playerZdo, commandArgument),
+                CreativeCommand.Season => CreativeSessionManager.LoadSeasonArea(playerZdo, commandArgument),
                 _ => Array.Empty<string>()
             };
         }
@@ -271,6 +274,7 @@ namespace ValheimCreative.Features.Creative
             ("cost", CreativeCommand.Cost),
             ("plan", CreativeCommand.Plan),
             ("save", CreativeCommand.Save),
+            ("season", CreativeCommand.Season),
             ("join", CreativeCommand.Join)
         };
 

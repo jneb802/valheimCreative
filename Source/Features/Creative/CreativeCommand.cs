@@ -19,6 +19,7 @@ namespace ValheimCreative.Features.Creative
         Build,
         Cost,
         Plan,
-        Save
+        Save,
+        Season
     }
 }

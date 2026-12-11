@@ -10,5 +10,6 @@
   <ItemGroup>
     <Compile Include="../Shared/CreativeVegetationDropPatches.cs" Link="CreativeVegetationDropPatches.cs" />
     <Compile Include="../Shared/CreativeBiomeSectorPatches.cs" Link="CreativeBiomeSectorPatches.cs" />
+    <Compile Include="../Shared/CreativeSourceWorlds.cs" Link="CreativeSourceWorlds.cs" />
   </ItemGroup>
 </Project>

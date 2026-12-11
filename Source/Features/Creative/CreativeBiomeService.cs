@@ -6,7 +6,7 @@ namespace ValheimCreative.Features.Creative
 {
     internal static class CreativeBiomeService
     {
-        private const int ProtocolVersion = 5;
+        private const int ProtocolVersion = 6;
         private const string OverrideRpcName = "DiscordTools_CreativeBiomeOverride";
 
         internal static Heightmap.Biome DefaultBiome =>
@@ -89,6 +89,12 @@ namespace ValheimCreative.Features.Creative
                 return;
             }
 
+            if (terrainSource != null && CreativeSourceWorlds.IsForeign(terrainSource.WorldSeed))
+            {
+                // The server samples the same source world for ground height and placement.
+                CreativeSourceWorlds.Ensure(terrainSource.WorldSeed, terrainSource.WorldSeedName, terrainSource.WorldGenVersion);
+            }
+
             ZPackage package = new();
             package.Write(ProtocolVersion);
             package.Write(1);
@@ -104,6 +110,9 @@ namespace ValheimCreative.Features.Creative
             package.Write(ModConfig.CreativeTerrainEdgeFalloffWidthValue);
             package.Write(ModConfig.CreativeTerrainEdgeFloorHeight.Value);
             package.Write(GetSuppressVegetationDrops(center));
+            package.Write(terrainSource?.WorldSeed ?? 0);
+            package.Write(terrainSource?.WorldSeedName ?? string.Empty);
+            package.Write(terrainSource?.WorldGenVersion ?? 0);
             ZRoutedRpc.instance.InvokeRoutedRPC(peerId, OverrideRpcName, package);
         }
 
