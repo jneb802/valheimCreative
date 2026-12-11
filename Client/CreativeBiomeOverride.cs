@@ -290,6 +290,26 @@ namespace ValheimCreative.Client
             return false;
         }
 
+        // The terrain patch of an area with another world's terrain (an earlier season, valheimCreative#45):
+        // whole zones, so the sea of each zone is either all there or all lowered by the world edge.
+        public static bool ContainsSeasonWater(Vector3 point) => TryMapSeasonWater(point.x, point.z, out _);
+
+        // The source world position of a point in a season area's terrain patch.
+        public static bool TryMapSeasonWater(float x, float z, out Vector2 source)
+        {
+            foreach (OverrideZone zone in _activeZones)
+            {
+                if (zone.HasForeignSource && zone.ContainsTerrainPatch(x, z))
+                {
+                    source = zone.MapToSource(x, z);
+                    return true;
+                }
+            }
+
+            source = default;
+            return false;
+        }
+
         private static bool IsMarkedCreativeVegetation(ZDO zdo)
         {
             return zdo.GetBool(ZdoVegetationMarker) ||
@@ -383,6 +403,8 @@ namespace ValheimCreative.Client
             {
                 ClutterSystem.instance.ResetGrass(zone.Center, zone.GrassResetRadius);
             }
+
+            CreativeSeasonWater.RefreshAll();
         }
 
         private static bool Intersects(Heightmap heightmap, OverrideZone zone)
@@ -486,10 +508,14 @@ namespace ValheimCreative.Client
                     return ContainsRadius(x, z, RadiusSquared);
                 }
 
+                return ContainsTerrainPatch(x, z) && ContainsRadius(x, z, TerrainOuterRadiusSquared);
+            }
+
+            public bool ContainsTerrainPatch(float x, float z)
+            {
                 Vector3 sectorCenter = ZoneSystem.GetZonePos(ZoneSystem.GetZone(new Vector3(x, 0f, z)));
                 return Mathf.Abs(sectorCenter.x - Center.x) <= TerrainPatchHalfSize &&
-                       Mathf.Abs(sectorCenter.z - Center.z) <= TerrainPatchHalfSize &&
-                       ContainsRadius(x, z, TerrainOuterRadiusSquared);
+                       Mathf.Abs(sectorCenter.z - Center.z) <= TerrainPatchHalfSize;
             }
 
             public bool IntersectsTerrain(Heightmap heightmap)
