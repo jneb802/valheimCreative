@@ -303,7 +303,14 @@ namespace ValheimCreative.Features.Creative
 
         internal static bool TryMapToTerrainSource(float x, float z, out Vector2 source)
         {
+            return TryMapToTerrainSource(x, z, out source, out _);
+        }
+
+        // generator is the source world's generator: the current world's, or an earlier season's (valheimCreative#45).
+        internal static bool TryMapToTerrainSource(float x, float z, out Vector2 source, out WorldGenerator? generator)
+        {
             source = Vector2.zero;
+            generator = null;
             if (!CreativeSessionManager.TryGetCreativeZoneAtPosition(new Vector3(x, 0f, z), out CreativeZone? zone) ||
                 zone == null ||
                 zone.TerrainMode != CreativeTerrainMode.WorldSeedPatch ||
@@ -314,6 +321,12 @@ namespace ValheimCreative.Features.Creative
 
             CreativeEnvironmentSettings settings = CreativeEnvironmentPolicy.Resolve(zone);
             if (!settings.TerrainEnabled)
+            {
+                return false;
+            }
+
+            generator = zone.TerrainSource.Generator;
+            if (generator == null)
             {
                 return false;
             }

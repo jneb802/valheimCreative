@@ -202,8 +202,14 @@ namespace ValheimCreative.Features.Creative
             [JsonProperty("terrainSourceWorldSeedName")]
             public string TerrainSourceWorldSeedName { get; set; } = string.Empty;
 
+            [JsonProperty("terrainSourceWorldGenVersion")]
+            public int TerrainSourceWorldGenVersion { get; set; }
+
             [JsonProperty("poiName")]
             public string PoiName { get; set; } = string.Empty;
+
+            [JsonProperty("seasonArea")]
+            public string SeasonArea { get; set; } = string.Empty;
 
             public CreativeZone ToZone()
             {
@@ -214,7 +220,8 @@ namespace ValheimCreative.Features.Creative
                         ParseVector(TerrainSourceCenter),
                         ParseBiome(TerrainSourceBiome),
                         TerrainSourceWorldSeed,
-                        TerrainSourceWorldSeedName);
+                        TerrainSourceWorldSeedName,
+                        TerrainSourceWorldGenVersion);
                 }
 
                 return new CreativeZone(
@@ -227,7 +234,10 @@ namespace ValheimCreative.Features.Creative
                     RadiusOrDefault(Radius, ModConfig.DefaultCreativeZoneRadiusValue),
                     ParseTerrainMode(TerrainMode),
                     terrainSource,
-                    PoiName ?? string.Empty);
+                    PoiName ?? string.Empty)
+                {
+                    SeasonArea = SeasonArea ?? string.Empty
+                };
             }
 
             public static ZoneRecord FromZone(CreativeZone zone)
@@ -247,7 +257,9 @@ namespace ValheimCreative.Features.Creative
                     TerrainSourceBiome = terrainSource != null ? terrainSource.Biome.ToString() : string.Empty,
                     TerrainSourceWorldSeed = terrainSource?.WorldSeed ?? 0,
                     TerrainSourceWorldSeedName = terrainSource?.WorldSeedName ?? string.Empty,
-                    PoiName = zone.PoiName
+                    TerrainSourceWorldGenVersion = terrainSource?.WorldGenVersion ?? 0,
+                    PoiName = zone.PoiName,
+                    SeasonArea = zone.SeasonArea
                 };
             }
         }

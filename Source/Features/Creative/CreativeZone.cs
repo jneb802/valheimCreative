@@ -14,6 +14,10 @@ namespace ValheimCreative.Features.Creative
         internal CreativeTerrainMode TerrainMode { get; set; }
         internal CreativeTerrainSource? TerrainSource { get; set; }
         internal string PoiName { get; set; }
+
+        // Base id of an earlier season's area loaded with !creative season (valheimCreative#45). Empty for a normal zone.
+        // The zone keeps that world's terrain source and has no generated vegetation.
+        internal string SeasonArea { get; set; } = string.Empty;
         internal string InviteCode => CreateInviteCode(OwnerPlayerId, SlotId);
 
         internal CreativeZone(

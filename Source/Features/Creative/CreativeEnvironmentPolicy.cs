@@ -55,7 +55,9 @@ namespace ValheimCreative.Features.Creative
             ApplyZone(settings, zone.SlotId);
             settings.TerrainMode = zone.TerrainMode;
 
-            if (!settings.TerrainEnabled || zone.TerrainMode != CreativeTerrainMode.WorldSeedPatch)
+            if (!settings.TerrainEnabled ||
+                zone.TerrainMode != CreativeTerrainMode.WorldSeedPatch ||
+                !string.IsNullOrEmpty(zone.SeasonArea))
             {
                 settings.VegetationEnabled = false;
             }

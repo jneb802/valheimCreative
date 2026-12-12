@@ -827,7 +827,10 @@ namespace ValheimCreative.Features.Creative
                     migration.Zone.Radius,
                     migration.Zone.TerrainMode,
                     migration.Zone.TerrainSource,
-                    migration.Zone.PoiName);
+                    migration.Zone.PoiName)
+                {
+                    SeasonArea = migration.Zone.SeasonArea
+                };
             }
 
             ModConfig.CreativeZoneSpacing.Value = normalizedSpacing;
@@ -942,6 +945,105 @@ namespace ValheimCreative.Features.Creative
             }
 
             return Lines($"Blueprint loaded. Spawned {spawned} object(s).");
+        }
+
+        // Loads an earlier season's base with its terrain into the owner's zone (valheimCreative#45). The zone keeps
+        // its position; the terrain comes from the source world's seed and the copied terrain compilers.
+        internal static IEnumerable<string> LoadSeasonArea(ZDO playerZdo, string name)
+        {
+            if (!IsServerReady() || ZDOMan.instance == null || WorldGenerator.instance == null)
+            {
+                return Lines("Server is not ready yet.");
+            }
+
+            long playerId = GetPlayerId(playerZdo);
+            if (!SessionsByPlayerId.TryGetValue(playerId, out CreativeSession session) ||
+                !ZonesByOwnerId.TryGetValue(session.OwnerPlayerId, out CreativeZone zone))
+            {
+                return Lines("Use !creative before loading a season area.");
+            }
+
+            if (session.OwnerPlayerId != playerId)
+            {
+                return Lines("Only the creative zone owner can load a season area.");
+            }
+
+            if (!CreativeSeasonAreaService.TryRead(name, out CreativeSeasonArea? area, out string readError) || area == null)
+            {
+                return Lines(readError);
+            }
+
+            WorldGenerator? generator;
+            try
+            {
+                generator = CreativeSourceWorlds.Ensure(area.Seed, area.SeedName, area.WorldGenVersion);
+            }
+            catch (Exception ex)
+            {
+                ValheimCreativePlugin.ModLogger.LogError($"Season area {area.Id}: source world generator failed: {ex}");
+                return Lines($"Season area {area.Id}: the source world could not be generated.");
+            }
+
+            if (generator == null)
+            {
+                return Lines($"Season area {area.Id}: the source world could not be generated.");
+            }
+
+            Vector3 sourceCentre = CreativeSeasonAreaService.GetAlignedSourceCentre(zone.Position, area.BaseCentre);
+            float radius = area.Radius + Utils.DistanceXZ(sourceCentre, area.BaseCentre);
+            if (radius > ModConfig.MaxCreativeZoneRadiusValue)
+            {
+                return Lines($"Season area {area.Id} needs a {FormatRadius(radius)} m radius; the maximum is {FormatRadius(ModConfig.MaxCreativeZoneRadiusValue)} m.");
+            }
+
+            Heightmap.Biome biome = generator.GetBiome(area.BaseCentre.x, area.BaseCentre.z);
+            if (biome == Heightmap.Biome.Ocean)
+            {
+                biome = Heightmap.Biome.Meadows;
+            }
+
+            sourceCentre.y = Mathf.Max(ZoneSystem.instance.m_waterLevel, generator.GetHeight(sourceCentre.x, sourceCentre.z));
+            if (CreativeBuildAnimator.IsRunning)
+            {
+                CreativeBuildAnimator.Stop();
+            }
+
+            PendingLocationObjectCleanups.RemoveAll(cleanup => cleanup.SlotId.Equals(zone.SlotId, StringComparison.Ordinal));
+            ZoneSystem.instance.m_locationInstances.Remove(ZoneSystem.GetZone(zone.Position));
+            CreativeVegetationService.DestroyCreativeVegetation(zone);
+            zone.Biome = biome;
+            zone.TerrainMode = CreativeTerrainMode.WorldSeedPatch;
+            zone.PoiName = string.Empty;
+            zone.SeasonArea = area.Id;
+            zone.Radius = radius;
+            zone.TerrainSource = new CreativeTerrainSource(sourceCentre, biome, area.Seed, area.SeedName, area.WorldGenVersion);
+            TryAlignZoneHeightToTerrainSource(zone, zone.TerrainSource);
+            SyncSessionsForZone(zone);
+            float patchHalfSize = GetCreativeTerrainPatchHalfSize(zone);
+            int removed = DestroyCreativeZoneZdos(zone.Position, patchHalfSize * Mathf.Sqrt(2f) + 1f);
+            Vector3 offset = new(zone.Position.x - sourceCentre.x, 0f, zone.Position.z - sourceCentre.z);
+            CreativeSeasonSpawnResult result = CreativeSeasonAreaService.Spawn(area, offset, zone.Position, radius, patchHalfSize);
+            SaveZones();
+            Save();
+
+            foreach (CreativeSession activeSession in SessionsByPlayerId.Values.ToList())
+            {
+                if (activeSession.OwnerPlayerId == zone.OwnerPlayerId)
+                {
+                    CreativeBiomeService.SendOverride(activeSession);
+                    CreativeCommandZoneGuard.SendState(activeSession);
+                }
+            }
+
+            session = SessionsByPlayerId[playerId];
+            TeleportToCreative(playerZdo, session);
+            ValheimCreativePlugin.ModLogger.LogInfo(
+                $"Loaded season area {area.Id} (season {area.Season}, seed {area.SeedName} v{area.WorldGenVersion}) into {zone.SlotId} at {Format(zone.Position)}: " +
+                $"source centre {Format(sourceCentre)}, offset {Format(offset)}, radius {FormatRadius(radius)}, patch half size {FormatRadius(patchHalfSize)}; " +
+                $"removed {removed}, spawned {result.Spawned} ({result.TerrainCompilers} terrain compilers), missing prefabs {result.MissingPrefabs}, skipped {result.SkippedKinds}.");
+            return Lines(
+                $"Season {area.Season} area {area.Id} by {area.Builders} loaded. Spawned {result.Spawned} object(s), " +
+                $"{result.TerrainCompilers} terrain compiler(s); {result.MissingPrefabs} object(s) have no prefab in this game.");
         }
 
         internal static IEnumerable<string> BuildBlueprint(ZDO playerZdo, string rawArgument)
@@ -1302,6 +1404,7 @@ namespace ValheimCreative.Features.Creative
             PendingEnvironmentRefreshOwnerIdSet.Clear();
             VegetationRestoreCheckedOwnerIds.Clear();
             PendingLocationObjectCleanups.Clear();
+            CreativeSourceWorlds.Clear();
             _nextDeathRecoveryCheck = 0f;
         }
 
@@ -1785,7 +1888,10 @@ namespace ValheimCreative.Features.Creative
                     zone.Radius,
                     zone.TerrainMode,
                     zone.TerrainSource,
-                    zone.PoiName);
+                    zone.PoiName)
+                {
+                    SeasonArea = zone.SeasonArea
+                };
             }
 
             foreach (CreativeSession session in SessionsByPlayerId.Values.ToList())
@@ -2031,6 +2137,17 @@ namespace ValheimCreative.Features.Creative
             {
                 error = "Set a biome before enabling world terrain.";
                 return false;
+            }
+
+            if (!string.IsNullOrEmpty(zone.SeasonArea) && existing != null)
+            {
+                // A season area keeps its earlier world's terrain source (valheimCreative#45).
+                if (TryAlignZoneHeightToTerrainSource(zone, existing))
+                {
+                    changed = true;
+                }
+
+                return true;
             }
 
             if (!string.IsNullOrWhiteSpace(zone.PoiName))

@@ -4,12 +4,13 @@ using System.Reflection;
 using System.Linq;
 using HarmonyLib;
 using UnityEngine;
+using ValheimCreative.Features.Creative;
 
 namespace ValheimCreative.Client
 {
     internal static class CreativeBiomeOverride
     {
-        private const int ProtocolVersion = 5;
+        private const int ProtocolVersion = 6;
         private const string ZdoVegetationMarker = "valheimCreative.vegetation";
         private const string ZdoVegetationSlotId = "valheimCreative.vegetationSlot";
         private const float VisualBiomeMargin = 16f;
@@ -91,13 +92,29 @@ namespace ValheimCreative.Client
                         suppressVegetationDrops = pkg.ReadBool();
                     }
 
+                    // Version 6: the terrain source can be another world's seed (an earlier season, valheimCreative#45).
+                    int sourceSeed = 0;
+                    string sourceSeedName = string.Empty;
+                    int sourceWorldGenVersion = 0;
+                    if (version >= 6 && pkg.GetPos() < pkg.Size())
+                    {
+                        sourceSeed = pkg.ReadInt();
+                        sourceSeedName = pkg.ReadString();
+                        sourceWorldGenVersion = pkg.ReadInt();
+                    }
+
                     if (!enabled || biome == Heightmap.Biome.None || radius <= 0f)
                     {
                         Remove(zoneId);
                         continue;
                     }
 
-                    Set(zoneId, center, radius, biome, suppressSpawns, useTerrainSource, terrainSourceCenter, terrainPatchHalfSize, terrainEdgeFalloffWidth, terrainEdgeFloorHeight, suppressVegetationDrops);
+                    if (useTerrainSource && CreativeSourceWorlds.IsForeign(sourceSeed))
+                    {
+                        CreativeSourceWorlds.Ensure(sourceSeed, sourceSeedName, sourceWorldGenVersion);
+                    }
+
+                    Set(zoneId, center, radius, biome, suppressSpawns, useTerrainSource, terrainSourceCenter, terrainPatchHalfSize, terrainEdgeFalloffWidth, terrainEdgeFloorHeight, suppressVegetationDrops, sourceSeed, sourceWorldGenVersion);
                 }
             }
             catch (Exception ex)
@@ -121,13 +138,14 @@ namespace ValheimCreative.Client
                     continue;
                 }
 
-                if (zone.UseTerrainSource && WorldGenerator.instance != null)
+                WorldGenerator? generator = zone.Generator;
+                if (zone.UseTerrainSource && generator != null)
                 {
                     Vector2 source = zone.MapToSource(x, z);
                     _samplingSourceTerrain = true;
                     try
                     {
-                        biome = WorldGenerator.instance.GetBiome(source.x, source.y);
+                        biome = generator.GetBiome(source.x, source.y);
                     }
                     finally
                     {
@@ -154,6 +172,12 @@ namespace ValheimCreative.Client
             {
                 if (zone.ContainsVisual(x, z))
                 {
+                    if (zone.HasForeignSource)
+                    {
+                        // An earlier season's terrain keeps its own biome colours (shore, ocean floor).
+                        break;
+                    }
+
                     biome = zone.Biome;
                     return true;
                 }
@@ -176,7 +200,7 @@ namespace ValheimCreative.Client
                 if (zone.UseTerrainSource && zone.ContainsTerrain(x, z))
                 {
                     sample = zone.CreateTerrainSample(x, z);
-                    return true;
+                    return sample.Generator != null;
                 }
             }
 
@@ -266,6 +290,26 @@ namespace ValheimCreative.Client
             return false;
         }
 
+        // The terrain patch of an area with another world's terrain (an earlier season, valheimCreative#45):
+        // whole zones, so the sea of each zone is either all there or all lowered by the world edge.
+        public static bool ContainsSeasonWater(Vector3 point) => TryMapSeasonWater(point.x, point.z, out _);
+
+        // The source world position of a point in a season area's terrain patch.
+        public static bool TryMapSeasonWater(float x, float z, out Vector2 source)
+        {
+            foreach (OverrideZone zone in _activeZones)
+            {
+                if (zone.HasForeignSource && zone.ContainsTerrainPatch(x, z))
+                {
+                    source = zone.MapToSource(x, z);
+                    return true;
+                }
+            }
+
+            source = default;
+            return false;
+        }
+
         private static bool IsMarkedCreativeVegetation(ZDO zdo)
         {
             return zdo.GetBool(ZdoVegetationMarker) ||
@@ -283,11 +327,13 @@ namespace ValheimCreative.Client
             float terrainPatchHalfSize,
             float terrainEdgeFalloffWidth,
             float terrainEdgeFloorHeight,
-            bool suppressVegetationDrops)
+            bool suppressVegetationDrops,
+            int sourceSeed,
+            int sourceWorldGenVersion)
         {
             zoneId = NormalizeZoneId(zoneId);
             bool hadExistingZone = Zones.TryGetValue(zoneId, out OverrideZone existingZone);
-            OverrideZone zone = new(center, radius, biome, suppressSpawns, useTerrainSource, terrainSourceCenter, terrainPatchHalfSize, terrainEdgeFalloffWidth, terrainEdgeFloorHeight, suppressVegetationDrops);
+            OverrideZone zone = new(center, radius, biome, suppressSpawns, useTerrainSource, terrainSourceCenter, terrainPatchHalfSize, terrainEdgeFalloffWidth, terrainEdgeFloorHeight, suppressVegetationDrops, sourceSeed, sourceWorldGenVersion);
             if (hadExistingZone && existingZone.HasSameState(zone))
             {
                 return;
@@ -302,7 +348,8 @@ namespace ValheimCreative.Client
 
             RefreshTerrain(zone);
             string terrain = useTerrainSource
-                ? $", terrainSource={terrainSourceCenter.x:0.##},{terrainSourceCenter.z:0.##}"
+                ? $", terrainSource={terrainSourceCenter.x:0.##},{terrainSourceCenter.z:0.##}" +
+                  (zone.HasForeignSource ? $" in world seed {sourceSeed} v{sourceWorldGenVersion}" : string.Empty)
                 : string.Empty;
             CreativeTerrainClient.Log.LogInfo($"Creative biome override {zoneId}: {biome} at {center.x:0.##},{center.z:0.##} radius {radius:0.##}, suppressSpawns={suppressSpawns}, suppressVegetationDrops={suppressVegetationDrops}{terrain}.");
         }
@@ -356,6 +403,8 @@ namespace ValheimCreative.Client
             {
                 ClutterSystem.instance.ResetGrass(zone.Center, zone.GrassResetRadius);
             }
+
+            CreativeSeasonWater.RefreshAll();
         }
 
         private static bool Intersects(Heightmap heightmap, OverrideZone zone)
@@ -397,7 +446,9 @@ namespace ValheimCreative.Client
                 float terrainPatchHalfSize,
                 float terrainEdgeFalloffWidth,
                 float terrainEdgeFloorHeight,
-                bool suppressVegetationDrops)
+                bool suppressVegetationDrops,
+                int sourceSeed,
+                int sourceWorldGenVersion)
             {
                 Center = center;
                 Radius = radius;
@@ -419,9 +470,16 @@ namespace ValheimCreative.Client
                 UseTerrainSource = useTerrainSource;
                 TerrainSourceCenter = terrainSourceCenter;
                 SuppressVegetationDrops = suppressVegetationDrops;
+                SourceSeed = sourceSeed;
+                SourceWorldGenVersion = sourceWorldGenVersion;
+                HasForeignSource = useTerrainSource && CreativeSourceWorlds.IsForeign(sourceSeed);
             }
 
             public Vector3 Center { get; }
+            public int SourceSeed { get; }
+            public int SourceWorldGenVersion { get; }
+            public bool HasForeignSource { get; }
+            public WorldGenerator? Generator => CreativeSourceWorlds.TryGet(SourceSeed, SourceWorldGenVersion);
             public float Radius { get; }
             public float RadiusSquared { get; }
             public float TerrainOuterRadius { get; }
@@ -450,10 +508,14 @@ namespace ValheimCreative.Client
                     return ContainsRadius(x, z, RadiusSquared);
                 }
 
+                return ContainsTerrainPatch(x, z) && ContainsRadius(x, z, TerrainOuterRadiusSquared);
+            }
+
+            public bool ContainsTerrainPatch(float x, float z)
+            {
                 Vector3 sectorCenter = ZoneSystem.GetZonePos(ZoneSystem.GetZone(new Vector3(x, 0f, z)));
                 return Mathf.Abs(sectorCenter.x - Center.x) <= TerrainPatchHalfSize &&
-                       Mathf.Abs(sectorCenter.z - Center.z) <= TerrainPatchHalfSize &&
-                       ContainsRadius(x, z, TerrainOuterRadiusSquared);
+                       Mathf.Abs(sectorCenter.z - Center.z) <= TerrainPatchHalfSize;
             }
 
             public bool IntersectsTerrain(Heightmap heightmap)
@@ -496,7 +558,7 @@ namespace ValheimCreative.Client
                     sourceWeight = 1f - Mathf.SmoothStep(0f, 1f, t);
                 }
 
-                return new TerrainSample(MapToSource(x, z), sourceWeight, TerrainEdgeFloorHeight);
+                return new TerrainSample(MapToSource(x, z), sourceWeight, TerrainEdgeFloorHeight, Generator);
             }
 
             public bool ContainsVisual(float x, float z)
@@ -522,7 +584,9 @@ namespace ValheimCreative.Client
                     && Mathf.Approximately(TerrainPatchHalfSize, other.TerrainPatchHalfSize)
                     && Mathf.Approximately(TerrainEdgeFalloffWidth, other.TerrainEdgeFalloffWidth)
                     && Mathf.Approximately(TerrainEdgeFloorHeight, other.TerrainEdgeFloorHeight)
-                    && SuppressVegetationDrops == other.SuppressVegetationDrops;
+                    && SuppressVegetationDrops == other.SuppressVegetationDrops
+                    && SourceSeed == other.SourceSeed
+                    && SourceWorldGenVersion == other.SourceWorldGenVersion;
             }
 
             private float DistanceFromCenter(float x, float z)
@@ -542,12 +606,15 @@ namespace ValheimCreative.Client
 
         private readonly struct TerrainSample
         {
-            public TerrainSample(Vector2 source, float sourceWeight, float floorHeight)
+            public TerrainSample(Vector2 source, float sourceWeight, float floorHeight, WorldGenerator? generator)
             {
                 Source = source;
                 SourceWeight = sourceWeight;
                 FloorHeight = floorHeight;
+                Generator = generator;
             }
+
+            public WorldGenerator? Generator { get; }
 
             public Vector2 Source { get; }
             public float SourceWeight { get; }
@@ -601,7 +668,7 @@ namespace ValheimCreative.Client
         {
             private static bool Prefix(ref Heightmap.Biome biome, float wx, float wy, ref Color mask, bool preGeneration, bool riverPreDN, ref float __result)
             {
-                if (!TryGetTerrainSample(wx, wy, out TerrainSample sample) || WorldGenerator.instance == null)
+                if (!TryGetTerrainSample(wx, wy, out TerrainSample sample) || sample.Generator == null)
                 {
                     return true;
                 }
@@ -609,8 +676,8 @@ namespace ValheimCreative.Client
                 _samplingSourceTerrain = true;
                 try
                 {
-                    biome = WorldGenerator.instance.GetBiome(sample.Source.x, sample.Source.y);
-                    __result = sample.ApplyHeight(WorldGenerator.instance.GetBiomeHeight(biome, sample.Source.x, sample.Source.y, out mask, preGeneration, riverPreDN));
+                    biome = sample.Generator.GetBiome(sample.Source.x, sample.Source.y);
+                    __result = sample.ApplyHeight(sample.Generator.GetBiomeHeight(biome, sample.Source.x, sample.Source.y, out mask, preGeneration, riverPreDN));
                 }
                 finally
                 {
@@ -626,7 +693,7 @@ namespace ValheimCreative.Client
         {
             private static bool Prefix(float wx, float wy, ref float __result)
             {
-                if (!TryGetTerrainSample(wx, wy, out TerrainSample sample) || WorldGenerator.instance == null)
+                if (!TryGetTerrainSample(wx, wy, out TerrainSample sample) || sample.Generator == null)
                 {
                     return true;
                 }
@@ -634,7 +701,7 @@ namespace ValheimCreative.Client
                 _samplingSourceTerrain = true;
                 try
                 {
-                    __result = sample.ApplyHeight(WorldGenerator.instance.GetHeight(sample.Source.x, sample.Source.y));
+                    __result = sample.ApplyHeight(sample.Generator.GetHeight(sample.Source.x, sample.Source.y));
                 }
                 finally
                 {
@@ -658,7 +725,7 @@ namespace ValheimCreative.Client
 
             private static bool Prefix(float wx, float wy, ref Color mask, ref float __result)
             {
-                if (!TryGetTerrainSample(wx, wy, out TerrainSample sample) || WorldGenerator.instance == null)
+                if (!TryGetTerrainSample(wx, wy, out TerrainSample sample) || sample.Generator == null)
                 {
                     return true;
                 }
@@ -666,7 +733,7 @@ namespace ValheimCreative.Client
                 _samplingSourceTerrain = true;
                 try
                 {
-                    __result = sample.ApplyHeight(WorldGenerator.instance.GetHeight(sample.Source.x, sample.Source.y, out mask));
+                    __result = sample.ApplyHeight(sample.Generator.GetHeight(sample.Source.x, sample.Source.y, out mask));
                 }
                 finally
                 {
